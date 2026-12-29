@@ -80,7 +80,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>推估：</b>有些球頭各家只開大分。這時用同一家有雙邊報價的球頭，反推它在大分多收多少，再套到只開大分的球頭。離主盤越遠，誤差越大。</p>
 <p><b>家數篩選：</b>「雙邊報價」是同一球頭同時開大小的家數，也決定底色與「參考性低」的標準；「選項」是有開這個球頭大分的家數，不論有沒有開小分。兩個都勾時要同時符合。</p>
 <p><b>是／否與首籃：</b>「大」代表「是」，「小」代表「否」。首籃類通常只開「是」，用整份名單的機率總和換算，準確度不如雙邊報價。Fantasy 積分各家計分規則可能不同，不宜混算，僅供參考。</p>
-<p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。標示「高於市場最高」時，代表這個價格比抓到的每一家都好，容易被專挑，建議調低再開。</p>
+<p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。大分算出來若高於抓到的市場最高賠率，會直接改用市場最高賠率，並以小字註明原本的數字；這時實際抽水會高於設定值。</p>
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p>金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p></details>
@@ -141,6 +141,7 @@ function compute(quotes){
    const o=over[n]||[];out.push({pl:g.pl,st:g.st,need:n,p:fair[n]??null,src:src[n]??0,full,mk:o.length?1/med(o)-1:null,lo:o.length?1/Math.max(...o)-1:null,hi:o.length?1/Math.min(...o)-1:null,books:o.length})}
  }
  return {rows:out,skipped}}
+const floor2=v=>Math.floor(v*100+1e-6)/100;
 const price=(p,m)=>{const h=(1-m)/p-1;return h<0.01?null:h};
 
 /* ---------- 名稱與傷病 ---------- */
@@ -221,9 +222,10 @@ function draw(){
  for(const r of V){const t=b.insertRow();if(r.src>=n2)t.className='good';td(t,title(r.g));
   const y=td(t,r.zh);if(r.inj){const x=document.createElement('span');x.className='inj';x.textContent=r.inj;y.append(x)}if(r.zh!==r.pl){const x=document.createElement('span');x.className='en';x.textContent=r.pl;y.append(x)}
   td(t,ST[r.st]);td(t,r.need||'—','n');
-  const o=r.p==null?null:price(r.p,m),u=r.p==null?null:price(1-r.p,m);const h=td(t,r.p==null?'—':o==null?'不開':f(o),'n odds');if(o!=null&&r.hi!=null&&o>r.hi+.005){h.classList.add('hot');const x=document.createElement('small');x.textContent='高於市場最高';h.append(x)}td(t,r.p==null?'—':u==null?'不開':f(u),'n odds');td(t,pc(r.p),'n');
+  const o=r.p==null?null:price(r.p,m),u=r.p==null?null:price(1-r.p,m);const top=r.hi==null?null:floor2(r.hi),cap=o!=null&&top!=null&&+o.toFixed(2)>top;   // 高於市場最高就壓到市場最高
+  const h=td(t,r.p==null?'—':o==null||(cap&&top<0.01)?'不開':f(cap?top:o),'n odds');if(cap){h.classList.add('hot');h.title='依抽水率算出 '+f(o)+'，高於市場最高，已改為市場最高賠率';const x=document.createElement('small');x.textContent=`市場最高（原 ${f(o)}）`;h.append(x)}td(t,r.p==null?'—':u==null?'不開':f(u),'n odds');td(t,pc(r.p),'n');
   td(t,r.src>=n2?`${r.src} 家雙邊`:r.src>0?`${r.src} 家雙邊，參考性低`:r.src<0?(r.full?`${-r.src} 家全名單換算`:`推估（${-r.src} 家大分）`):'只有大分，無法去水','q '+(r.src>=n2?'ok':r.src>0?'low':''));
-  td(t,when(r.at).slice(-5),'n q');td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(r.lo)}～${f(r.hi)}（${r.books} 家）`,'n');
+  td(t,when(r.at).slice(-5),'n q');td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(Math.min(r.lo,floor2(r.hi)))}～${f(floor2(r.hi))}（${r.books} 家）`,'n');
   const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
   i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
  $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':'還沒有資料';
