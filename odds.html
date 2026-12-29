@@ -26,6 +26,11 @@ label{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:10
 .opt{display:inline-flex;gap:6px;align-items:center}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px;margin:10px 0}
 .games small,.mute{color:var(--mute)}
+.grp{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.grp>span{flex:0 0 62px;color:var(--mute)}
+.mk{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:4px 16px;flex:1}
+.mk>div{display:flex;gap:10px;align-items:center}.mk>div>span{flex:0 0 118px}
+#stats{margin:4px 0 12px}
+@media(max-width:560px){.grp{display:block}.mk>div>span{flex-basis:108px}}
 .msg{color:var(--warn);font-weight:600;margin:10px 0 0;white-space:pre-line}
 .wrap{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:80vh}
 table{border-collapse:collapse;width:100%}
@@ -50,8 +55,9 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <label><input type="checkbox" id="remember" checked>記在這台電腦的瀏覽器</label>
  <button id="load">讀取賽程（免費）</button>
 </div>
-<div class="bar" id="stats"></div>
 <div class="games" id="games"></div>
+<div class="bar"><b>要抓的玩法</b><span class="mute">每勾一格，每場最多 1 點</span><button id="six">常用六種</button><button id="none">全部清除</button></div>
+<div id="stats"></div>
 <div class="bar"><button class="go" id="fetch" disabled>抓取選取的比賽</button><span id="cost" class="mute"></span></div>
 <p class="msg" id="msg" hidden></p></section>
 
@@ -64,36 +70,48 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <select id="fs" aria-label="項目"></select>
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="3" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
  <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><span id="count" class="mute"></span></div>
-<div class="wrap"><table><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準<br>大</th><th class="n">基準<br>小</th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
+<div class="wrap"><table><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準<br>大</th><th class="n">基準<br>小</th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
 <p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。</p>
 <p><b>推估：</b>有些球頭各家只開大分。這時用同一家有雙邊報價的球頭，反推它在大分多收多少，再套到只開大分的球頭。離主盤越遠，誤差越大。</p>
 <p><b>家數篩選：</b>「雙邊報價」是同一球頭同時開大小的家數，也決定底色與「參考性低」的標準；「選項」是有開這個球頭大分的家數，不論有沒有開小分。兩個都勾時要同時符合。</p>
+<p><b>是／否與首籃：</b>「大」代表「是」，「小」代表「否」。首籃類通常只開「是」，用整份名單的機率總和換算，準確度不如雙邊報價。Fantasy 積分各家計分規則可能不同，不宜混算，僅供參考。</p>
 <p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。標示「高於市場最高」時，代表這個價格比抓到的每一家都好，容易被專挑，建議調低再開。</p>
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p>金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p></details>
 </main><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
-const ST={points:'得分',rebounds:'籃板',assists:'助攻',threes:'三分',steals:'抄截',blocks:'蓋帽'};
+const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
+ ['單項',[['points','得分',1],['rebounds','籃板',1],['assists','助攻',1],['threes','三分',1],['steals','抄截',1],['blocks','蓋帽',1],['turnovers','失誤',1],['field_goals','投籃命中'],['frees_made','罰球命中'],['frees_attempts','罰球出手']]],
+ ['合計',[['points_rebounds_assists','得分+籃板+助攻',1],['points_rebounds','得分+籃板',1],['points_assists','得分+助攻',1],['rebounds_assists','籃板+助攻',1],['blocks_steals','抄截+蓋帽']]],
+ ['第一節',[['points_q1','第一節得分'],['rebounds_q1','第一節籃板'],['assists_q1','第一節助攻']]],
+ ['是／否',[['double_double','大二元'],['triple_double','大三元']]],
+ ['首籃',[['first_basket','全場首籃'],['first_team_basket','球隊首籃'],['method_of_first_basket','首籃方式']]],
+ ['其他',[['fantasy_points','Fantasy 積分',1]]]];
+const ALL=MK.flatMap(g=>g[1]),ST=Object.fromEntries(ALL.map(m=>[m[0],m[1]])),SIX=ALL.slice(0,6).flatMap(m=>[m[0],m[0]+'_alternate']);
+const FIELD={first_basket:1,first_team_basket:2,method_of_first_basket:1};   // 名單全開時，機率總和應為 1（兩隊各一位則為 2）
 const get=(k,d)=>{try{const v=localStorage.getItem(LS+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const put=(k,v)=>{try{localStorage.setItem(LS+k,JSON.stringify(v));return true}catch(e){return false}};
-let META={teams:{},names:{},injury:null},games=get('games',[]),data=get('data',{}),b365=get('b365',{}),R=[];
+let META={teams:{},names:{},injury:null},games=get('games',[]),data={},pick=new Set(get('pick',[])),b365=get('b365',{}),R=[];
 
 /* ---------- 計算 ---------- */
 const L=p=>Math.log(p/(1-p)),E=x=>1/(1+Math.exp(-x));
 const med=a=>{const b=[...a].sort((x,y)=>x-y),n=b.length;return n?n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2:null};
-// quotes: [莊家, 是否階梯盤, 球員, 項目, 'O'|'U', 球頭, 歐洲盤賠率]
+// quotes: [莊家, 是否階梯盤, 球員, 項目, 'O'|'U', 球頭（是／否類為 null）, 歐洲盤賠率]
 function compute(quotes){
  const G={};let skipped=0;
  for(const [bk,alt,pl,st,side,pt,pr] of quotes){
-  if(!(pr>1)||pt==null)continue;
-  if(Number.isInteger(pt)){skipped++;continue}          // 整數球頭有走盤，定義不同，不混算
-  const g=G[pl+'|'+st]??={pl,st,b:{}},n=Math.floor(pt)+1,c=(g.b[bk]??={})[n]??={};
+  if(!(pr>1))continue;
+  if(pt!=null&&Number.isInteger(pt)){skipped++;continue}          // 整數球頭有走盤，定義不同，不混算
+  const g=G[pl+'|'+st]??={pl,st,b:{}},n=pt==null?0:Math.floor(pt)+1,c=(g.b[bk]??={})[n]??={};
   const box=alt?(c.a??={}):(c.s??={});box[side]??=1/pr;
  }
- const out=[];
+ const out=[],field={};
+ for(const st in FIELD){const by={};                    // 首籃類只開「是」：用整份名單換算
+  for(const g of Object.values(G))if(g.st===st)for(const [bk,ns] of Object.entries(g.b)){const o=(ns[0]?.s??ns[0]?.a)?.O;if(o)(by[bk]??=[]).push([g.pl,o])}
+  for(const l of Object.values(by)){const sum=l.reduce((a,x)=>a+x[1],0),k=FIELD[st];if(sum>k&&sum<k*1.8)for(const [pl,o] of l)(field[pl+'|'+st]??=[]).push(o*k/sum)}}
  for(const g of Object.values(G)){
   const two={},over={},lad={};
   for(const [bk,ns] of Object.entries(g.b))for(const [n,c] of Object.entries(ns)){
@@ -114,9 +132,10 @@ function compute(quotes){
    for(const n of ns)if(!two[n])(est[n]??=[]).push(E(L(ladder[n])-d));
   }
   for(const n in est){fair[n]=med(est[n]);src[n]=-est[n].length}
+  const fl=field[g.pl+'|'+g.st];let full=false;if(fl&&fair[0]==null){fair[0]=med(fl);src[0]=-fl.length;full=true}
   const all=[...new Set([...Object.keys(over),...Object.keys(fair)])].map(Number).sort((a,b)=>a-b);
   let prev=1;for(const n of all){if(fair[n]!=null){if(src[n]<0)fair[n]=Math.min(fair[n],prev);prev=Math.min(prev,fair[n])}
-   const o=over[n]||[];out.push({pl:g.pl,st:g.st,need:n,p:fair[n]??null,src:src[n]??0,mk:o.length?1/med(o)-1:null,lo:o.length?1/Math.max(...o)-1:null,hi:o.length?1/Math.min(...o)-1:null,books:o.length})}
+   const o=over[n]||[];out.push({pl:g.pl,st:g.st,need:n,p:fair[n]??null,src:src[n]??0,full,mk:o.length?1/med(o)-1:null,lo:o.length?1/Math.max(...o)-1:null,hi:o.length?1/Math.min(...o)-1:null,books:o.length})}
  }
  return {rows:out,skipped}}
 const price=(p,m)=>{const h=(1-m)/p-1;return h<0.01?null:h};
@@ -139,36 +158,51 @@ async function api(path){
  let r;try{r=await fetch(API+path,{headers:{'x-api-key':key}})}catch(e){throw Error('連不到 The Odds API，請檢查網路或公司防火牆')}
  const left=r.headers.get('x-requests-remaining');if(left!=null)put('left',+left);
  if(!r.ok){let c='';try{c=(await r.json()).error_code||''}catch(e){}
-  throw Error(c==='INVALID_KEY'||c==='MISSING_KEY'?'金鑰不正確，請重新複製':c==='OUT_OF_USAGE_CREDITS'?'本月額度已用完，每月 1 日重置':r.status===429?'請求太頻繁，請稍等幾秒再試':`抓取失敗（${r.status} ${c}）`)}
+  throw Error(c==='INVALID_MARKET'?'有玩法不被 API 接受，請減少勾選後再試':c==='INVALID_KEY'||c==='MISSING_KEY'?'金鑰不正確，請重新複製':c==='OUT_OF_USAGE_CREDITS'?'本月額度已用完，每月 1 日重置':r.status===429?'請求太頻繁，請稍等幾秒再試':`抓取失敗（${r.status} ${c}）`)}
  return r.json()}
 const picked=()=>[...document.querySelectorAll('#games input:checked')].map(x=>x.value);
-const stats=()=>[...document.querySelectorAll('#stats input[data-s]:checked')].map(x=>x.dataset.s);
-function cost(){const n=stats().length*($('alt').checked?2:1),g=picked().length,left=get('left',null);
- $('cost').textContent=`最多用 ${n*g} 點（每場 ${n} 點）`+(left!=null?`・本月剩 ${left} 點`:'');$('fetch').disabled=!(n*g)}
+const KEYS=ALL.flatMap(m=>m[2]?[m[0],m[0]+'_alternate']:[m[0]]),chosen=()=>KEYS.filter(k=>pick.has(k));
+function cost(){const n=chosen().length,g=picked().length,left=get('left',null);
+ $('cost').textContent=!n?'請先勾選要抓的玩法':!g?`每場最多 ${n} 點，請勾選比賽`:`最多用 ${n*g} 點（每場 ${n} 點）`+(left!=null?`・本月剩 ${left} 點`:'');$('fetch').disabled=!(n*g)}
 function drawGames(){$('games').replaceChildren(...games.map(g=>{const l=document.createElement('label'),c=document.createElement('input'),s=document.createElement('small');c.type='checkbox';c.value=g.id;c.onchange=cost;
   s.textContent=when(g.t)+(data[g.id]?'・已抓 '+when(data[g.id].at).slice(-5):'');l.append(c,title(g),s);return l}));cost()}
 $('load').onclick=async()=>{say('');$('load').disabled=true;try{saveKey();const d=await api('/events');const now=Date.now();
   games=d.filter(e=>Date.parse(e.commence_time)>now&&Date.parse(e.commence_time)<now+36*36e5).sort((a,b)=>a.commence_time<b.commence_time?-1:1).map(e=>({id:e.id,home:e.home_team,away:e.away_team,t:e.commence_time}));
   put('games',games);drawGames();if(!games.length)say('未來 36 小時沒有比賽')}catch(e){say(e.message)}$('load').disabled=false};
 $('fetch').onclick=async()=>{
- const ids=picked(),S=stats(),keys=S.flatMap(s=>['player_'+s,...($('alt').checked?[`player_${s}_alternate`]:[])]);say('');$('fetch').disabled=true;const bad=[];
+ const ids=picked(),keys=chosen();say('');$('fetch').disabled=true;const bad=[];
  for(const [i,id] of ids.entries()){const g=games.find(x=>x.id===id);$('cost').textContent=`抓取中 ${i+1}/${ids.length}…`;
-  try{const d=await api(`/events/${id}/odds?regions=us&oddsFormat=decimal&markets=${keys.join(',')}`),q=[];
+  try{const d=await api(`/events/${id}/odds?regions=us&oddsFormat=decimal&markets=${keys.map(k=>'player_'+k).join(',')}`),q=[];
    for(const b of d.bookmakers||[])for(const m of b.markets||[]){const alt=m.key.endsWith('_alternate'),st=m.key.replace('player_','').replace('_alternate','');if(!ST[st])continue;
-    for(const o of m.outcomes||[])if(o.name==='Over'||o.name==='Under')q.push([b.title,alt?1:0,o.description,st,o.name[0],o.point,o.price])}
-   if(q.length)data[id]={g,at:new Date().toISOString(),q};else bad.push(title(g)+'：各家還沒開球員盤口，沒有扣點');
+    for(const o of m.outcomes||[]){
+      const side={Over:'O',Under:'U',Yes:'O',No:'U'}[o.name],who=side?o.description:[o.description,o.name].filter(Boolean).join(' ');
+      if(who&&(side||st in FIELD))q.push([b.title,alt?1:0,who,st,side||'O',o.point??null,o.price])}}
+   // 只換掉這次有勾的玩法，其他保留上次抓的
+   const old=data[id],at=new Date().toISOString(),key=x=>x[3]+(x[1]?'_alternate':''),done=new Set(keys),t={...old?.t};
+   if(old&&!old.t)for(const x of old.q)t[key(x)]=old.at;for(const k of keys)t[k]=at;
+   const got=new Set(q.map(key)),miss=keys.filter(k=>!got.has(k)),all=[...(old?.q||[]).filter(x=>!done.has(key(x))),...q];
+   if(all.length)data[id]={g,at,t,q:all};else delete data[id];
+   if(!q.length)bad.push(title(g)+'：勾選的玩法目前都沒有莊家開，沒有扣點');
+   else if(miss.length)bad.push(title(g)+'：沒有莊家開 '+miss.map(kname).join('、')+'，不扣點');
   }catch(e){bad.push(title(g)+'：'+e.message);if(/金鑰|額度/.test(e.message))break}}
  for(const k in data)if(Date.parse(data[k].g.t)<Date.now()-12*36e5)delete data[k];
- if(!put('data',data))bad.push('瀏覽器空間不足，資料沒有存下來，重新整理後會消失');say(bad.join('\n'));drawGames();build()};
+ if(!await store(data))bad.push('瀏覽器空間不足，資料沒有存下來，重新整理後會消失');say(bad.join('\n'));drawGames();build()};
+const kname=k=>k.endsWith('_alternate')?ST[k.slice(0,-10)]+'（多球頭）':ST[k];
+/* 賠率資料存在瀏覽器的 IndexedDB，容量比 localStorage 大 */
+const db=()=>new Promise((ok,no)=>{const q=indexedDB.open('nba-ref',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+async function store(v){try{const d=await db();await new Promise((ok,no)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,'data');t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)});return true}catch(e){return false}}
+async function restore(){let v=null;try{const d=await db();v=await new Promise((ok,no)=>{const q=d.transaction('kv').objectStore('kv').get('data');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}catch(e){}
+ if(!v){v=get('data',{});if(Object.keys(v).length&&await store(v))try{localStorage.removeItem(LS+'data')}catch(e){}}return v}
 function saveKey(){if($('remember').checked)put('key',$('key').value.trim());else try{localStorage.removeItem(LS+'key')}catch(e){}}
 $('remember').onchange=()=>{put('remember',$('remember').checked);saveKey()};$('key').onchange=saveKey;
 
 /* ---------- 畫面 ---------- */
 let skipped=0;
 function build(){R=[];skipped=0;const order=Object.keys(ST);
- for(const [id,d] of Object.entries(data)){const c=compute(d.q);skipped+=c.skipped;for(const r of c.rows)R.push({...r,id,g:d.g,zh:pname(r.pl)[0],inj:injury(r.pl,d.g.t),k:[id,r.pl,r.st,r.need].join('|'),
+ for(const [id,d] of Object.entries(data)){const c=compute(d.q);skipped+=c.skipped;for(const r of c.rows)R.push({...r,id,g:d.g,at:[d.t?.[r.st],d.t?.[r.st+'_alternate']].filter(Boolean).sort()[0]||d.at,zh:pname(r.pl)[0],inj:injury(r.pl,d.g.t),k:[id,r.pl,r.st,r.need].join('|'),
    find:plain([r.pl,...pname(r.pl),d.g.home,d.g.away,...team(d.g.home),...team(d.g.away)].join(' '))})}
- R.sort((a,b)=>a.g.t.localeCompare(b.g.t)||a.id.localeCompare(b.id)||a.pl.localeCompare(b.pl)||order.indexOf(a.st)-order.indexOf(b.st)||a.need-b.need);draw()}
+ R.sort((a,b)=>a.g.t.localeCompare(b.g.t)||a.id.localeCompare(b.id)||a.pl.localeCompare(b.pl)||order.indexOf(a.st)-order.indexOf(b.st)||a.need-b.need);
+ const cur=$('fs').value||get('fs','');$('fs').replaceChildren(new Option('全部項目',''),...order.filter(k=>R.some(r=>r.st===k)).map(k=>new Option(ST[k],k)));$('fs').value=cur;if($('fs').selectedIndex<0)$('fs').value='';draw()}
 const take=r=>{const v=b365[r.k];return v>0&&r.p!=null?1-r.p*(1+v):null};
 const f=(v,d=2)=>v==null?'—':v.toFixed(d),pc=(v,d=1)=>v==null?'—':(v*100).toFixed(d)+'%';
 function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t.map(x=>x[0]));$('apply').hidden=!(m>0);
@@ -183,20 +217,25 @@ function draw(){
  const td=(tr,t,c)=>{const e=tr.insertCell();e.textContent=t;if(c)e.className=c;return e};
  for(const r of V){const t=b.insertRow();if(r.src>=n2)t.className='good';td(t,title(r.g));
   const y=td(t,r.zh);if(r.inj){const x=document.createElement('span');x.className='inj';x.textContent=r.inj;y.append(x)}if(r.zh!==r.pl){const x=document.createElement('span');x.className='en';x.textContent=r.pl;y.append(x)}
-  td(t,ST[r.st]);td(t,r.need,'n');
+  td(t,ST[r.st]);td(t,r.need||'—','n');
   const o=r.p==null?null:price(r.p,m),u=r.p==null?null:price(1-r.p,m);const h=td(t,r.p==null?'—':o==null?'不開':f(o),'n odds');if(o!=null&&r.hi!=null&&o>r.hi+.005){h.classList.add('hot');const x=document.createElement('small');x.textContent='高於市場最高';h.append(x)}td(t,r.p==null?'—':u==null?'不開':f(u),'n odds');td(t,pc(r.p),'n');
-  td(t,r.src>=n2?`${r.src} 家雙邊`:r.src>0?`${r.src} 家雙邊，參考性低`:r.src<0?`推估（${-r.src} 家大分）`:'只有大分，無法去水','q '+(r.src>=n2?'ok':r.src>0?'low':''));
-  td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(r.lo)}～${f(r.hi)}（${r.books} 家）`,'n');
+  td(t,r.src>=n2?`${r.src} 家雙邊`:r.src>0?`${r.src} 家雙邊，參考性低`:r.src<0?(r.full?`${-r.src} 家全名單換算`:`推估（${-r.src} 家大分）`):'只有大分，無法去水','q '+(r.src>=n2?'ok':r.src>0?'low':''));
+  td(t,when(r.at).slice(-5),'n q');td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(r.lo)}～${f(r.hi)}（${r.books} 家）`,'n');
   const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
   i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
  $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':'還沒有資料';
  $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary()}
 /* ---------- 啟動 ---------- */
-for(const [k,v] of Object.entries(ST)){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=true;c.dataset.s=k;c.onchange=cost;l.append(c,v);$('stats').append(l)}
-{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='alt';c.checked=true;c.onchange=cost;l.append(c,'含多球頭階梯盤（點數加倍）');$('stats').append(l)}
-$('fs').add(new Option('全部項目',''));for(const [k,v] of Object.entries(ST))$('fs').add(new Option(v,k));
+for(const [name,list] of MK){const g=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');g.className='grp';h.textContent=name;m.className='mk';
+ for(const [k,zh,alt] of list){const d=document.createElement('div'),n=document.createElement('span');n.textContent=zh;d.append(n);
+  for(const [key,t] of [[k,alt?'主盤':'抓取'],...(alt?[[k+'_alternate','多球頭']]:[])]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.dataset.k=key;c.checked=pick.has(key);c.setAttribute('aria-label',kname(key));
+   c.onchange=()=>{c.checked?pick.add(key):pick.delete(key);put('pick',[...pick]);cost()};l.append(c,t);d.append(l)}m.append(d)}
+ g.append(h,m);$('stats').append(g)}
+const setPick=a=>{pick=new Set(a);put('pick',a);document.querySelectorAll('#stats input').forEach(c=>c.checked=pick.has(c.dataset.k));cost()};
+$('six').onclick=()=>setPick(SIX);$('none').onclick=()=>setPick([]);
 $('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',8);for(const i of ['on2','on1'])$(i).checked=get(i,false);for(const i of ['n2','n1'])$(i).value=get(i,3);
 $('margin').oninput=()=>{put('margin',+$('margin').value||0);draw()};for(const i of ['q','fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
-drawGames();build();
+$('fs').addEventListener('input',()=>put('fs',$('fs').value));
+drawGames();restore().then(v=>{data=v;drawGames();build()});
 fetch('meta.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{META=m;drawGames();build()}).catch(()=>{});
 </script></body></html>
