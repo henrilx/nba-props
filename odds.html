@@ -26,11 +26,13 @@ label{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:10
 .opt{display:inline-flex;gap:6px;align-items:center}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px;margin:10px 0}
 .games small,.mute{color:var(--mute)}
-.grp{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.grp>span{flex:0 0 62px;color:var(--mute)}
-.mk{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:4px 16px;flex:1}
-.mk>div{display:flex;gap:10px;align-items:center}.mk>div>span{flex:0 0 118px}
-#stats{margin:4px 0 12px}
-@media(max-width:560px){.grp{display:block}.mk>div>span{flex-basis:108px}}
+.grp{display:grid;grid-template-columns:62px 1fr;padding:8px 0;border-top:1px solid var(--line)}.grp:last-child{border-bottom:1px solid var(--line)}
+.grp>span{color:var(--mute);line-height:26px}
+.mk{display:grid;grid-template-columns:repeat(auto-fill,minmax(282px,1fr));gap:2px 0}
+.mk>div{display:grid;grid-template-columns:116px 62px 80px;align-items:center;min-height:26px}
+.mk label{flex-wrap:nowrap;white-space:nowrap}
+#stats{margin:6px 0 12px}
+@media(max-width:560px){.grp{grid-template-columns:1fr}}
 .msg{color:var(--warn);font-weight:600;margin:10px 0 0;white-space:pre-line}
 .wrap{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:80vh}
 table{border-collapse:collapse;width:100%}
@@ -56,7 +58,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <button id="load">讀取賽程（免費）</button>
 </div>
 <div class="games" id="games"></div>
-<div class="bar"><b>要抓的玩法</b><span class="mute">每勾一格，每場最多 1 點</span><button id="six">常用六種</button><button id="none">全部清除</button></div>
+<div class="bar"><b>要抓的玩法</b><span class="mute">每場最多用量：全抓 2 點，僅主盤或單一選項 1 點</span><button id="six">常用六種</button><button id="none">全部清除</button></div>
 <div id="stats"></div>
 <div class="bar"><button class="go" id="fetch" disabled>抓取選取的比賽</button><span id="cost" class="mute"></span></div>
 <p class="msg" id="msg" hidden></p></section>
@@ -74,6 +76,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 
 <details><summary>計算方式與限制</summary>
 <p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。</p>
+<p><b>全抓與僅主盤：</b>主盤是各家的主要球頭，通常有大小分；全抓會再加上其他球頭（例如得分 10、15、20 以上）。</p>
 <p><b>推估：</b>有些球頭各家只開大分。這時用同一家有雙邊報價的球頭，反推它在大分多收多少，再套到只開大分的球頭。離主盤越遠，誤差越大。</p>
 <p><b>家數篩選：</b>「雙邊報價」是同一球頭同時開大小的家數，也決定底色與「參考性低」的標準；「選項」是有開這個球頭大分的家數，不論有沒有開小分。兩個都勾時要同時符合。</p>
 <p><b>是／否與首籃：</b>「大」代表「是」，「小」代表「否」。首籃類通常只開「是」，用整份名單的機率總和換算，準確度不如雙邊報價。Fantasy 積分各家計分規則可能不同，不宜混算，僅供參考。</p>
@@ -227,11 +230,15 @@ function draw(){
  $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary()}
 /* ---------- 啟動 ---------- */
 for(const [name,list] of MK){const g=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');g.className='grp';h.textContent=name;m.className='mk';
- for(const [k,zh,alt] of list){const d=document.createElement('div'),n=document.createElement('span');n.textContent=zh;d.append(n);
-  for(const [key,t] of [[k,alt?'主盤':'抓取'],...(alt?[[k+'_alternate','多球頭']]:[])]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.dataset.k=key;c.checked=pick.has(key);c.setAttribute('aria-label',kname(key));
-   c.onchange=()=>{c.checked?pick.add(key):pick.delete(key);put('pick',[...pick]);cost()};l.append(c,t);d.append(l)}m.append(d)}
+ for(const [k,zh,alt] of list){const d=document.createElement('div'),n=document.createElement('label');n.textContent=zh;d.append(n);
+  const box=(mode,t)=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.dataset.k=k;c.dataset.m=mode;c.id='m-'+mode+'-'+k;c.setAttribute('aria-label',zh+(t?' '+t:''));
+   c.onchange=()=>{pick.delete(k);pick.delete(k+'_alternate');if(c.checked){pick.add(k);if(mode==='all')pick.add(k+'_alternate')}put('pick',[...pick]);sync();cost()};l.append(c,t);d.append(l)};
+  if(alt){box('all','全抓');box('main','僅主盤')}else{box('main','');n.htmlFor='m-main-'+k}m.append(d)}
  g.append(h,m);$('stats').append(g)}
-const setPick=a=>{pick=new Set(a);put('pick',a);document.querySelectorAll('#stats input').forEach(c=>c.checked=pick.has(c.dataset.k));cost()};
+// 全抓 = 主盤＋多球頭；同一玩法的「全抓」和「僅主盤」只會有一個打勾
+function sync(){document.querySelectorAll('#stats input').forEach(c=>{const a=pick.has(c.dataset.k+'_alternate');c.checked=c.dataset.m==='all'?a:!a&&pick.has(c.dataset.k)})}
+const setPick=a=>{pick=new Set(a);put('pick',a);sync();cost()};
+for(const k of [...pick])if(k.endsWith('_alternate'))pick.add(k.slice(0,-10));sync();
 $('six').onclick=()=>setPick(SIX);$('none').onclick=()=>setPick([]);
 $('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',8);for(const i of ['on2','on1'])$(i).checked=get(i,false);for(const i of ['n2','n1'])$(i).value=get(i,3);
 $('margin').oninput=()=>{put('margin',+$('margin').value||0);draw()};for(const i of ['q','fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
