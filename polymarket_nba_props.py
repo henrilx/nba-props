@@ -351,11 +351,11 @@ def injury_status(text, players_by_date):
                           + r"(out|questionable|doubtful|probable|available)", days[day])
             if m:
                 out[(day, player)] = m.group(1)
-    return out, sorted(days)
+    return out, days
 
 
 def add_injuries(rows, now):
-    """回傳報告時間（台灣）；讀不到回傳 None，網頁會提示沒有標記。"""
+    """回傳報告時間（台灣）與各日內容；讀不到回傳 None，網頁會提示沒有標記。"""
     for r in rows:
         r["injury"], r["injury_zh"] = "", ""
     try:
@@ -375,9 +375,9 @@ def add_injuries(rows, now):
         st = found.get((r["slug"][-10:], r["player"]), "")
         if st in INJURY:
             r["injury"], r["injury_zh"] = st, INJURY[st]
-    print(f"  傷病報告 {t:%m-%d %H:%M} 美東，涵蓋 {'、'.join(days)}，對到 {len(found)} 位："
+    print(f"  傷病報告 {t:%m-%d %H:%M} 美東，涵蓋 {'、'.join(sorted(days))}，對到 {len(found)} 位："
           + "、".join(f"{p}={s}" for (_, p), s in sorted(found.items())))
-    return t.astimezone(TPE).strftime("%m-%d %H:%M")
+    return {"time": t.astimezone(TPE).strftime("%m-%d %H:%M"), "days": days}
 
 
 def fetch_markets(stat):
@@ -516,10 +516,10 @@ def collect(hours, outdir):
         price_row(r)
     mark_main(rows)
     translate(rows, outdir)
-    injury_time = add_injuries(rows, now)
+    injury = add_injuries(rows, now)
     order = list(STATS)
     rows.sort(key=lambda r: (r["start"], r["slug"], r["player"], order.index(r["stat"]), r["line"]))
-    return rows, failed, injury_time
+    return rows, failed, injury
 
 
 CSV_COLS = [
@@ -565,7 +565,7 @@ def save(path, text, encoding):
         print(f"  {os.path.basename(path)} 正被其他程式開啟（例如 Excel），這次沒有更新", file=sys.stderr)
 
 
-def write_outputs(rows, failed, outdir, refresh, injury_time=None):
+def write_outputs(rows, failed, outdir, refresh, injury=None):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([c for c, _ in CSV_COLS])
@@ -580,13 +580,23 @@ def write_outputs(rows, failed, outdir, refresh, injury_time=None):
     data = {
         "rows": [{k: (round(r[k], 5) if isinstance(r[k], float) else r[k]) for k in keep} for r in rows],
         "updated": datetime.now(TPE).strftime("%Y-%m-%d %H:%M:%S"),
-        "ts": int(time.time() * 1000), "refresh": refresh, "injury_time": injury_time, "over_only": OVER_ONLY, "failed": failed,
+        "ts": int(time.time() * 1000), "refresh": refresh, "injury_time": injury and injury["time"], "over_only": OVER_ONLY, "failed": failed,
         "fee_unknown": sum(r["fee_unknown"] for r in rows),
         "max_spread": MAX_SPREAD, "min_stake": MIN_STAKE_USD, "stats": list(STATS.values()),
         "teams": teams, "players": players,
     }
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     save(os.path.join(outdir, "polymarket_nba_props.html"), HTML.replace("__DATA__", blob), "utf-8")
+
+    # odds.html（多家基準賠率）共用的譯名與傷病資料，只含公開資訊
+    try:
+        with open(os.path.join(outdir, "names_cache.json"), encoding="utf-8") as f:
+            cached = {name_key(k): [v["zh"], ""] for k, v in json.load(f).items() if v.get("zh")}
+    except (OSError, ValueError):
+        cached = {}
+    meta = {"teams": {en: [zh, f"{abbr} {alias}"] for en, (zh, abbr, alias) in TEAMS.items()},
+            "names": {**cached, **{k: list(v) for k, v in load_names().items()}}, "injury": injury}
+    save(os.path.join(outdir, "meta.json"), json.dumps(meta, ensure_ascii=False), "utf-8")
 
 
 HTML = r"""<!DOCTYPE html>
@@ -636,7 +646,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <label><input type="checkbox" id="fee">賠率含手續費</label>
  <label><input type="checkbox" id="ok">只看有效報價</label>
  <label><input type="checkbox" id="main">只看主線</label>
- <a href="polymarket_nba_props.csv" download>下載 CSV</a>
+ <a href="polymarket_nba_props.csv" download>下載 CSV</a> <a href="odds.html">多家基準賠率</a>
 </div>
 <p class="hint" id="hint" hidden></p>
 <div class="wrap"><table><thead><tr><th>開賽（台灣）</th><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th>
@@ -709,8 +719,8 @@ def main():
     while True:
         print(datetime.now(TPE).strftime("[%H:%M:%S] 抓取中…"))
         try:
-            rows, failed, injury_time = collect(a.hours, a.out)
-            write_outputs(rows, failed, a.out, watch or max(0, a.refresh), injury_time)
+            rows, failed, injury = collect(a.hours, a.out)
+            write_outputs(rows, failed, a.out, watch or max(0, a.refresh), injury)
             ok = sum(r["quality"] == "有效" for r in rows)
             print(f"  完成：{len(rows)} 條線，有效報價 {ok} 條 → {os.path.abspath(a.out)}")
         except Exception as e:

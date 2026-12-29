@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://api.the-odds-api.com">
+<title>NBA 球員盤口 多家基準賠率</title>
+<!-- 這個檔案不含金鑰，也不含任何賠率。金鑰、抽水設定與抓到的資料只存在使用者自己的瀏覽器。 -->
+<style>
+:root{--bg:#f6f7f8;--card:#fff;--ink:#1b2329;--mute:#66727c;--line:#dfe4e8;--acc:#0b6b5d;--warn:#9a5b00;--hl:#eaf4f2;--btn:#0b6b5d;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--hl:#20312f;--btn:#5cc7b4;--btnink:#10201d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
+a{color:var(--acc)}
+.sub{color:var(--mute);margin:2px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.bar+.bar{margin-top:10px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:100%}
+input[type=checkbox]{accent-color:var(--acc)}
+button{cursor:pointer}button.go{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:600}button:disabled{opacity:.5;cursor:default}
+label{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:100%}
+#key{width:300px}
+.num{width:70px;text-align:right}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px;margin:10px 0}
+.games small,.mute{color:var(--mute)}
+.msg{color:var(--warn);font-weight:600;margin:10px 0 0;white-space:pre-line}
+.wrap{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:80vh}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{position:sticky;top:0;background:var(--card);color:var(--mute);font-weight:600;font-size:12.5px;box-shadow:0 1px 0 var(--line);z-index:1}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.odds{font-weight:700}.en{display:block;color:var(--mute);font-size:12px;line-height:1.3}
+tr.good td{background:var(--hl)}
+.q{font-size:12.5px;color:var(--mute)}.q.ok{color:var(--acc);font-weight:600}.q.low{color:var(--warn)}
+.inj{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid currentColor;border-radius:9px;font-size:11.5px;color:var(--warn)}
+td input{width:72px;text-align:right;padding:3px 6px}
+.hot{color:var(--warn)}.hot small{display:block;font-weight:400;font-size:11.5px}
+.empty{padding:36px;text-align:center;color:var(--mute)}
+details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
+</style></head><body><main>
+<h1>NBA 球員盤口 多家基準賠率</h1>
+<p class="sub">賠率為港賠，不含本金・<a href="./">回 Polymarket 盤口</a></p>
+
+<section class="card"><h2>1. 選比賽並抓取</h2>
+<div class="bar">
+ <label>The Odds API 金鑰 <input type="password" id="key" autocomplete="off" spellcheck="false"></label>
+ <label><input type="checkbox" id="remember" checked>記在這台電腦的瀏覽器</label>
+ <button id="load">讀取賽程（免費）</button>
+</div>
+<div class="bar" id="stats"></div>
+<div class="games" id="games"></div>
+<div class="bar"><button class="go" id="fetch" disabled>抓取選取的比賽</button><span id="cost" class="mute"></span></div>
+<p class="msg" id="msg" hidden></p></section>
+
+<section class="card"><h2>2. 設定抽水率</h2>
+<div class="bar"><label>我們的抽水率 <input type="number" id="margin" class="num" min="0" max="40" step="0.5" value="8"> %</label>
+<span id="b365" class="mute">在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少</span><button id="apply" hidden>套用中位數</button></div></section>
+
+<div class="bar" style="margin-bottom:12px">
+ <input type="search" id="q" placeholder="篩選球隊或球員" aria-label="篩選球隊或球員">
+ <select id="fs" aria-label="項目"></select>
+ <label><input type="checkbox" id="onlyok">只看 3 家以上雙邊報價</label><span id="count" class="mute"></span></div>
+<div class="wrap"><table><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準<br>大</th><th class="n">基準<br>小</th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
+
+<details><summary>計算方式與限制</summary>
+<p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。</p>
+<p><b>推估：</b>有些球頭各家只開大分。這時用同一家有雙邊報價的球頭，反推它在大分多收多少，再套到只開大分的球頭。離主盤越遠，誤差越大。</p>
+<p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。標示「高於市場最高」時，代表這個價格比抓到的每一家都好，容易被專挑，建議調低再開。</p>
+<p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
+<p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
+<p>金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p></details>
+</main><script>
+const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
+const ST={points:'得分',rebounds:'籃板',assists:'助攻',threes:'三分',steals:'抄截',blocks:'蓋帽'};
+const get=(k,d)=>{try{const v=localStorage.getItem(LS+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(LS+k,JSON.stringify(v));return true}catch(e){return false}};
+let META={teams:{},names:{},injury:null},games=get('games',[]),data=get('data',{}),b365=get('b365',{}),R=[];
+
+/* ---------- 計算 ---------- */
+const L=p=>Math.log(p/(1-p)),E=x=>1/(1+Math.exp(-x));
+const med=a=>{const b=[...a].sort((x,y)=>x-y),n=b.length;return n?n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2:null};
+// quotes: [莊家, 是否階梯盤, 球員, 項目, 'O'|'U', 球頭, 歐洲盤賠率]
+function compute(quotes){
+ const G={};let skipped=0;
+ for(const [bk,alt,pl,st,side,pt,pr] of quotes){
+  if(!(pr>1)||pt==null)continue;
+  if(Number.isInteger(pt)){skipped++;continue}          // 整數球頭有走盤，定義不同，不混算
+  const g=G[pl+'|'+st]??={pl,st,b:{}},n=Math.floor(pt)+1,c=(g.b[bk]??={})[n]??={};
+  const box=alt?(c.a??={}):(c.s??={});box[side]??=1/pr;
+ }
+ const out=[];
+ for(const g of Object.values(G)){
+  const two={},over={},lad={};
+  for(const [bk,ns] of Object.entries(g.b))for(const [n,c] of Object.entries(ns)){
+   const pair=[c.s,c.a].find(x=>x&&x.O&&x.U&&x.O+x.U>1&&x.O+x.U<1.3);
+   if(pair)(two[n]??=[]).push(E((L(pair.O)-L(pair.U))/2));
+   const o=pair?.O??c.s?.O??c.a?.O;if(o)(over[n]??=[]).push(o);
+   const lo=c.a?.O??c.s?.O;if(lo)(lad[bk]??={})[n]=lo;
+  }
+  const fair={},src={};
+  for(const n in two){fair[n]=med(two[n]);src[n]=two[n].length}
+  const anchors=Object.keys(two).map(Number),est={};
+  for(const ladder of Object.values(lad)){
+   const ns=Object.keys(ladder).map(Number).sort((a,b)=>a-b);if(ns.length<2)continue;
+   const at=x=>{let i=ns.findIndex(n=>n>=x);i=Math.min(Math.max(i<0?ns.length-1:i,1),ns.length-1);
+     const a=ns[i-1],b=ns[i],la=L(ladder[a]),lb=L(ladder[b]);return la+(lb-la)*(x-a)/(b-a)};
+   const near=anchors.filter(x=>x>=ns[0]-2&&x<=ns[ns.length-1]+2);if(!near.length)continue;
+   const d=Math.max(0,med(near.map(x=>at(x)-L(fair[x]))));   // 這家在大分多收的幅度
+   for(const n of ns)if(!two[n])(est[n]??=[]).push(E(L(ladder[n])-d));
+  }
+  for(const n in est){fair[n]=med(est[n]);src[n]=-est[n].length}
+  const all=[...new Set([...Object.keys(over),...Object.keys(fair)])].map(Number).sort((a,b)=>a-b);
+  let prev=1;for(const n of all){if(fair[n]!=null){if(src[n]<0)fair[n]=Math.min(fair[n],prev);prev=Math.min(prev,fair[n])}
+   const o=over[n]||[];out.push({pl:g.pl,st:g.st,need:n,p:fair[n]??null,src:src[n]??0,mk:o.length?1/med(o)-1:null,lo:o.length?1/Math.max(...o)-1:null,hi:o.length?1/Math.min(...o)-1:null,books:o.length})}
+ }
+ return {rows:out,skipped}}
+const price=(p,m)=>{const h=(1-m)/p-1;return h<0.01?null:h};
+
+/* ---------- 名稱與傷病 ---------- */
+const plain=s=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function nkey(s){const w=plain(s).replace(/[.'’`]/g,'').replace(/[^0-9a-z]+/g,' ').trim().split(' ');while(w.length>2&&['jr','sr','ii','iii','iv','v'].includes(w[w.length-1]))w.pop();return w.join(' ')}
+const team=t=>{const k=Object.keys(META.teams).find(x=>(' '+t).endsWith(' '+x));return k?META.teams[k]:[t,'']};
+const pname=p=>META.names[nkey(p)]||[p,''];
+const INJ={questionable:'出賽成疑',doubtful:'可能缺陣',out:'缺陣',probable:'可能出賽'};
+function injury(p,iso){const day=new Date(iso).toLocaleDateString('en-CA',{timeZone:'America/New_York'}),t=META.injury?.days?.[day],w=nkey(p).split(' ');if(!t||w.length<2)return '';
+ const m=t.match(new RegExp(w.slice(1).join('')+'(?:jr|sr|ii|iii|iv)?,'+w[0]+'(out|questionable|doubtful|probable|available)'));return m?INJ[m[1]]||'':''}
+const when=iso=>new Date(iso).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+const title=g=>team(g.away)[0]+' vs '+team(g.home)[0];
+
+/* ---------- API ---------- */
+function say(t){$('msg').hidden=!t;$('msg').textContent=t||''}
+async function api(path){
+ const key=$('key').value.trim();if(!key)throw Error('請先填入金鑰');
+ let r;try{r=await fetch(API+path,{headers:{'x-api-key':key}})}catch(e){throw Error('連不到 The Odds API，請檢查網路或公司防火牆')}
+ const left=r.headers.get('x-requests-remaining');if(left!=null)put('left',+left);
+ if(!r.ok){let c='';try{c=(await r.json()).error_code||''}catch(e){}
+  throw Error(c==='INVALID_KEY'||c==='MISSING_KEY'?'金鑰不正確，請重新複製':c==='OUT_OF_USAGE_CREDITS'?'本月額度已用完，每月 1 日重置':r.status===429?'請求太頻繁，請稍等幾秒再試':`抓取失敗（${r.status} ${c}）`)}
+ return r.json()}
+const picked=()=>[...document.querySelectorAll('#games input:checked')].map(x=>x.value);
+const stats=()=>[...document.querySelectorAll('#stats input[data-s]:checked')].map(x=>x.dataset.s);
+function cost(){const n=stats().length*($('alt').checked?2:1),g=picked().length,left=get('left',null);
+ $('cost').textContent=`最多用 ${n*g} 點（每場 ${n} 點）`+(left!=null?`・本月剩 ${left} 點`:'');$('fetch').disabled=!(n*g)}
+function drawGames(){$('games').replaceChildren(...games.map(g=>{const l=document.createElement('label'),c=document.createElement('input'),s=document.createElement('small');c.type='checkbox';c.value=g.id;c.onchange=cost;
+  s.textContent=when(g.t)+(data[g.id]?'・已抓 '+when(data[g.id].at).slice(-5):'');l.append(c,title(g),s);return l}));cost()}
+$('load').onclick=async()=>{say('');$('load').disabled=true;try{saveKey();const d=await api('/events');const now=Date.now();
+  games=d.filter(e=>Date.parse(e.commence_time)>now&&Date.parse(e.commence_time)<now+36*36e5).sort((a,b)=>a.commence_time<b.commence_time?-1:1).map(e=>({id:e.id,home:e.home_team,away:e.away_team,t:e.commence_time}));
+  put('games',games);drawGames();if(!games.length)say('未來 36 小時沒有比賽')}catch(e){say(e.message)}$('load').disabled=false};
+$('fetch').onclick=async()=>{
+ const ids=picked(),S=stats(),keys=S.flatMap(s=>['player_'+s,...($('alt').checked?[`player_${s}_alternate`]:[])]);say('');$('fetch').disabled=true;const bad=[];
+ for(const [i,id] of ids.entries()){const g=games.find(x=>x.id===id);$('cost').textContent=`抓取中 ${i+1}/${ids.length}…`;
+  try{const d=await api(`/events/${id}/odds?regions=us&oddsFormat=decimal&markets=${keys.join(',')}`),q=[];
+   for(const b of d.bookmakers||[])for(const m of b.markets||[]){const alt=m.key.endsWith('_alternate'),st=m.key.replace('player_','').replace('_alternate','');if(!ST[st])continue;
+    for(const o of m.outcomes||[])if(o.name==='Over'||o.name==='Under')q.push([b.title,alt?1:0,o.description,st,o.name[0],o.point,o.price])}
+   if(q.length)data[id]={g,at:new Date().toISOString(),q};else bad.push(title(g)+'：各家還沒開球員盤口，沒有扣點');
+  }catch(e){bad.push(title(g)+'：'+e.message);if(/金鑰|額度/.test(e.message))break}}
+ for(const k in data)if(Date.parse(data[k].g.t)<Date.now()-12*36e5)delete data[k];
+ if(!put('data',data))bad.push('瀏覽器空間不足，資料沒有存下來，重新整理後會消失');say(bad.join('\n'));drawGames();build()};
+function saveKey(){if($('remember').checked)put('key',$('key').value.trim());else try{localStorage.removeItem(LS+'key')}catch(e){}}
+$('remember').onchange=()=>{put('remember',$('remember').checked);saveKey()};$('key').onchange=saveKey;
+
+/* ---------- 畫面 ---------- */
+let skipped=0;
+function build(){R=[];skipped=0;const order=Object.keys(ST);
+ for(const [id,d] of Object.entries(data)){const c=compute(d.q);skipped+=c.skipped;for(const r of c.rows)R.push({...r,id,g:d.g,zh:pname(r.pl)[0],inj:injury(r.pl,d.g.t),k:[id,r.pl,r.st,r.need].join('|'),
+   find:plain([r.pl,...pname(r.pl),d.g.home,d.g.away,...team(d.g.home),...team(d.g.away)].join(' '))})}
+ R.sort((a,b)=>a.g.t.localeCompare(b.g.t)||a.id.localeCompare(b.id)||a.pl.localeCompare(b.pl)||order.indexOf(a.st)-order.indexOf(b.st)||a.need-b.need);draw()}
+const take=r=>{const v=b365[r.k];return v>0&&r.p!=null?1-r.p*(1+v):null};
+const f=(v,d=2)=>v==null?'—':v.toFixed(d),pc=(v,d=1)=>v==null?'—':(v*100).toFixed(d)+'%';
+function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t.map(x=>x[0]));$('apply').hidden=!(m>0);
+ if(!t.length){$('b365').textContent='在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少';return}
+ const band=(a,b,s)=>{const x=t.filter(y=>y[1]>=a&&y[1]<b).map(y=>y[0]);return x.length?`${s} ${pc(med(x))}（${x.length} 條）`:''};
+ $('b365').textContent=`Bet365 抽水中位數 ${pc(m)}，共 ${t.length} 條｜`+[band(.6,1.01,'大熱'),band(.35,.6,'五五波'),band(0,.35,'冷門')].filter(Boolean).join('、');
+ $('apply').onclick=()=>{$('margin').value=(m*100).toFixed(1);put('margin',+$('margin').value);draw()}}
+function draw(){
+ const m=Math.min(40,Math.max(0,+$('margin').value||0))/100,q=plain($('q').value.trim()).split(/\s+/).filter(Boolean),s=$('fs').value;
+ const V=R.filter(r=>(!s||r.st===s)&&(!$('onlyok').checked||r.src>=3)&&q.every(w=>r.find.includes(w))),b=document.createElement('tbody');b.id='tb';
+ const td=(tr,t,c)=>{const e=tr.insertCell();e.textContent=t;if(c)e.className=c;return e};
+ for(const r of V){const t=b.insertRow();if(r.src>=3)t.className='good';td(t,title(r.g));
+  const y=td(t,r.zh);if(r.inj){const x=document.createElement('span');x.className='inj';x.textContent=r.inj;y.append(x)}if(r.zh!==r.pl){const x=document.createElement('span');x.className='en';x.textContent=r.pl;y.append(x)}
+  td(t,ST[r.st]);td(t,r.need,'n');
+  const o=r.p==null?null:price(r.p,m),u=r.p==null?null:price(1-r.p,m);const h=td(t,r.p==null?'—':o==null?'不開':f(o),'n odds');if(o!=null&&r.hi!=null&&o>r.hi+.005){h.classList.add('hot');const x=document.createElement('small');x.textContent='高於市場最高';h.append(x)}td(t,r.p==null?'—':u==null?'不開':f(u),'n odds');td(t,pc(r.p),'n');
+  td(t,r.src>=3?`${r.src} 家雙邊`:r.src>0?`${r.src} 家雙邊，參考性低`:r.src<0?`推估（${-r.src} 家大分）`:'只有大分，無法去水','q '+(r.src>=3?'ok':r.src>0?'low':''));
+  td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(r.lo)}～${f(r.hi)}（${r.books} 家）`,'n');
+  const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
+  i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
+ $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':'還沒有資料';
+ $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary()}
+/* ---------- 啟動 ---------- */
+for(const [k,v] of Object.entries(ST)){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=true;c.dataset.s=k;c.onchange=cost;l.append(c,v);$('stats').append(l)}
+{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='alt';c.checked=true;c.onchange=cost;l.append(c,'含多球頭階梯盤（點數加倍）');$('stats').append(l)}
+$('fs').add(new Option('全部項目',''));for(const [k,v] of Object.entries(ST))$('fs').add(new Option(v,k));
+$('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',8);
+$('margin').oninput=()=>{put('margin',+$('margin').value||0);draw()};for(const i of ['q','fs','onlyok'])$(i).addEventListener('input',draw);
+drawGames();build();
+fetch('meta.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{META=m;drawGames();build()}).catch(()=>{});
+</script></body></html>

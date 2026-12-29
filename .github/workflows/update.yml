@@ -39,6 +39,7 @@ jobs:
           pip install -q pypdf==6.21.4 || echo "pypdf 安裝失敗，這次沒有傷病標記"
           python3 polymarket_nba_props.py --refresh 600 --out _site
           mv _site/polymarket_nba_props.html _site/index.html
+          cp odds.html _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
