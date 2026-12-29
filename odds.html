@@ -45,6 +45,13 @@ tr.good td{background:var(--hl)}
 .inj{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid currentColor;border-radius:9px;font-size:11.5px;color:var(--warn)}
 td input{width:72px;text-align:right;padding:3px 6px}
 .hot{color:var(--warn)}.hot small{display:block;font-weight:400;font-size:11.5px}
+.combo{position:relative;display:inline-block}.combo input{width:250px;padding-right:32px;cursor:pointer}
+#qx{position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);padding:4px 8px}
+#ql{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:300px;max-width:calc(100vw - 32px);max-height:380px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
+#ql>div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:5px;cursor:pointer}
+#ql>div.g{font-weight:600;border-top:1px solid var(--line);border-radius:0;margin-top:4px}#ql>div.g:first-child{border-top:0;margin-top:0}
+#ql>div.p{padding-left:22px}#ql small{color:var(--mute);font-weight:400;white-space:nowrap}
+#ql>div.on{background:var(--hl)}#ql>div[aria-selected=true]{color:var(--acc);font-weight:600}#ql>p{margin:0;padding:12px;color:var(--mute)}
 .empty{padding:36px;text-align:center;color:var(--mute)}
 details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 </style></head><body><main>
@@ -68,7 +75,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <span id="b365" class="mute">在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少</span><button id="apply" hidden>套用中位數</button></div></section>
 
 <div class="bar" style="margin-bottom:12px">
- <input type="search" id="q" placeholder="篩選球隊或球員" aria-label="篩選球隊或球員">
+ <span class="combo"><input type="text" id="q" placeholder="全部球隊與球員" aria-label="篩選球隊或球員" role="combobox" aria-expanded="false" aria-controls="ql" autocomplete="off" spellcheck="false"><button id="qx" aria-label="清除篩選" hidden>✕</button><div id="ql" role="listbox" hidden></div></span>
  <select id="fs" aria-label="項目"></select>
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="3" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
  <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><span id="count" class="mute"></span></div>
@@ -214,10 +221,31 @@ function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t
  const band=(a,b,s)=>{const x=t.filter(y=>y[1]>=a&&y[1]<b).map(y=>y[0]);return x.length?`${s} ${pc(med(x))}（${x.length} 條）`:''};
  $('b365').textContent=`Bet365 抽水中位數 ${pc(m)}，共 ${t.length} 條｜`+[band(.6,1.01,'大熱'),band(.35,.6,'五五波'),band(0,.35,'冷門')].filter(Boolean).join('、');
  $('apply').onclick=()=>{$('margin').value=(m*100).toFixed(1);put('margin',+$('margin').value);draw()}}
+/* 球隊／球員選單：只列出目前玩法與家數條件下有盤口的選項 */
+let sel=null,at=-1,typed=false;                       // sel：從清單點選的比賽或球員
+const num=i=>Math.max(1,Math.floor(+$(i).value)||1),words=()=>plain($('q').value.trim()).split(/\s+/).filter(Boolean);
+const base=()=>{const s=$('fs').value,n2=num('n2'),n1=num('n1');return R.filter(r=>(!s||r.st===s)&&(!$('on2').checked||r.src>=n2)&&(!$('on1').checked||r.books>=n1))};
+function menu(){const w=typed?words():[],G=new Map();
+ for(const r of base()){if(!w.every(x=>r.find.includes(x)))continue;let g=G.get(r.id);if(!g)G.set(r.id,g={r,n:0,p:new Map()});g.n++;const p=g.p.get(r.pl)||{r,n:0};p.n++;g.p.set(r.pl,p)}
+ const L=[];const add=(cls,text,n,v)=>{const d=document.createElement('div'),a=document.createElement('span'),c=document.createElement('small');d.className=cls;d.setAttribute('role','option');d.setAttribute('aria-selected',!!sel&&sel.id===v.id&&sel.pl===v.pl);a.textContent=text;c.textContent=n+' 條';d.append(a,c);d.onmousedown=e=>{e.preventDefault();choose(v)};L.push(d)};
+ for(const [id,g] of G){add('g',title(g.r.g),g.n,{id,text:title(g.r.g)});for(const [pl,p] of [...g.p].sort((a,b)=>a[1].r.zh.localeCompare(b[1].r.zh,'zh-Hant')))add('p',p.r.zh+(p.r.inj?'（'+p.r.inj+'）':''),p.n,{id,pl,text:p.r.zh})}
+ if(!L.length){const e=document.createElement('p');e.textContent=R.length?'沒有符合的球隊或球員':'還沒有資料';L.push(e)}
+ $('ql').replaceChildren(...L);at=-1}
+function open_(){menu();$('ql').hidden=false;$('q').setAttribute('aria-expanded',true);const c=$('ql').querySelector('[aria-selected=true]');if(c)$('ql').scrollTop=c.offsetTop-60}
+function close_(){$('ql').hidden=true;$('q').setAttribute('aria-expanded',false);typed=false}
+function choose(v){sel=v;$('q').value=v?v.text:'';close_();draw()}
+$('q').onfocus=()=>$('q').select();$('q').onclick=()=>{if($('ql').hidden)open_()};
+$('q').oninput=()=>{sel=null;typed=true;open_();draw()};$('q').onblur=close_;
+$('q').onkeydown=e=>{const o=[...$('ql').querySelectorAll('[role=option]')];
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if($('ql').hidden)return open_();if(!o.length)return;at=(at+(e.key==='ArrowDown'?1:-1)+o.length)%o.length;o.forEach((x,i)=>x.classList.toggle('on',i===at));o[at].scrollIntoView({block:'nearest'})}
+ else if(e.key==='Enter'){if(!$('ql').hidden){if(o[at])o[at].onmousedown(e);else close_()}}else if(e.key==='Escape')close_()};
+$('ql').onmouseover=e=>{const d=e.target.closest('[role=option]');if(d){$('ql').querySelectorAll('.on').forEach(x=>x.classList.remove('on'));d.classList.add('on');at=-1}};
+$('ql').onmousedown=e=>e.preventDefault();                // 拖曳捲軸時不要收起清單
+$('qx').onclick=()=>choose(null);
 function draw(){
- const m=Math.min(40,Math.max(0,+$('margin').value||0))/100,q=plain($('q').value.trim()).split(/\s+/).filter(Boolean),s=$('fs').value,N=i=>Math.max(1,Math.floor(+$(i).value)||1),n2=N('n2'),n1=N('n1');
- for(const i of ['on2','on1'])put(i,$(i).checked);put('n2',n2);put('n1',n1);
- const V=R.filter(r=>(!s||r.st===s)&&(!$('on2').checked||r.src>=n2)&&(!$('on1').checked||r.books>=n1)&&q.every(w=>r.find.includes(w))),b=document.createElement('tbody');b.id='tb';
+ const m=Math.min(40,Math.max(0,+$('margin').value||0))/100,n2=num('n2'),n1=num('n1');
+ for(const i of ['on2','on1'])put(i,$(i).checked);put('n2',n2);put('n1',n1);$('qx').hidden=!$('q').value;
+ const w=words(),V=base().filter(r=>sel?(sel.pl?r.pl===sel.pl&&r.id===sel.id:r.id===sel.id):w.every(x=>r.find.includes(x))),b=document.createElement('tbody');b.id='tb';
  const td=(tr,t,c)=>{const e=tr.insertCell();e.textContent=t;if(c)e.className=c;return e};
  for(const r of V){const t=b.insertRow();if(r.src>=n2)t.className='good';td(t,title(r.g));
   const y=td(t,r.zh);if(r.inj){const x=document.createElement('span');x.className='inj';x.textContent=r.inj;y.append(x)}if(r.zh!==r.pl){const x=document.createElement('span');x.className='en';x.textContent=r.pl;y.append(x)}
@@ -243,7 +271,7 @@ const setPick=a=>{pick=new Set(a);put('pick',a);sync();cost()};
 for(const k of [...pick])if(k.endsWith('_alternate'))pick.add(k.slice(0,-10));sync();
 $('six').onclick=()=>setPick(SIX);$('none').onclick=()=>setPick([]);
 $('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',8);for(const i of ['on2','on1'])$(i).checked=get(i,false);for(const i of ['n2','n1'])$(i).value=get(i,3);
-$('margin').oninput=()=>{put('margin',+$('margin').value||0);draw()};for(const i of ['q','fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
+$('margin').oninput=()=>{put('margin',+$('margin').value||0);draw()};for(const i of ['fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
 $('fs').addEventListener('input',()=>put('fs',$('fs').value));
 drawGames();restore().then(v=>{data=v;drawGames();build()});
 fetch('meta.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{META=m;drawGames();build()}).catch(()=>{});
