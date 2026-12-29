@@ -49,8 +49,9 @@ jobs:
     environment:
       name: github-pages
     steps:
-      - name: 記錄開始時間
-        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - name: 等到這一輪的時間             # 第 1 輪不等，結果馬上看得到
+        if: matrix.round > 1
+        run: sleep 540
       - uses: actions/checkout@v6
         with:
           ref: main                       # 每輪都用最新的程式和譯名表
@@ -120,8 +121,9 @@ jobs:
         with:
           artifact_name: github-pages-${{ matrix.round }}
 
-      - name: 等到下一輪
-        if: ${{ !cancelled() }}
+      # 上面先完成發布，再把抓取失敗顯示成紅色叉叉，原因寫在執行頁面的 Summary
+      - name: 檢查基準賠率是否成功
+        if: ${{ !cancelled() && steps.odds.outcome == 'failure' }}
         run: |
-          left=$(( T0 + 580 - $(date +%s) ))
-          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          echo "::error::基準賠率抓取失敗，原因請看本頁下方的 Summary"
+          exit 1
