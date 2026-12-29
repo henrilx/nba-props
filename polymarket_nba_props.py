@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 
 # ---------- 可調整的設定 ----------
 MAX_SPREAD = 0.05      # 買賣價差超過此值 → 「價差大」
+HIDE_UNDER = 0.01      # 小分港賠（四捨五入到兩位）不高於此值就不顯示，多半只是佔位掛單
 MIN_STAKE_USD = 10     # 最佳價位任一邊可下金額低於此值（美元）→ 「量少」
 LIVE_HOURS = 4         # 開賽後幾小時內仍保留在報表
 STATS = {"points": "得分", "rebounds": "籃板", "assists": "助攻",
@@ -378,6 +379,7 @@ def price_row(r):
     of, uf = with_fee(over), with_fee(under)
     inv = lambda p: None if p is None else 1 / p - 1      # 港賠：不含本金
     r["odds_o"], r["odds_u"], r["odds_o_fee"], r["odds_u_fee"] = map(inv, (over, under, of, uf))
+    r["hide_u"] = r["odds_u"] is not None and round(r["odds_u"], 2) <= HIDE_UNDER
     r["stake_o"] = None if over is None or r["ask_size"] is None else over * r["ask_size"]
     r["stake_u"] = None if under is None or r["bid_size"] is None else under * r["bid_size"]
     for k in ("spread", "overround", "margin", "overround_fee", "margin_fee", "fair_o"):
@@ -447,7 +449,7 @@ PCT = {"margin", "overround", "margin_fee", "overround_fee", "fair_o"}
 
 def csv_cell(r, k):
     v = r[k]
-    if v is None:
+    if v is None or (k in ("odds_u", "odds_u_fee") and r["hide_u"]):
         return ""
     if k == "live":
         return "已開賽" if v else "賽前"
@@ -481,8 +483,8 @@ def write_outputs(rows, failed, outdir, refresh):
     w.writerows([[csv_cell(r, k) for _, k in CSV_COLS] for r in rows])
     save(os.path.join(outdir, "polymarket_nba_props.csv"), buf.getvalue(), "utf-8-sig")
 
-    keep = ("start live game_zh teams slug player player_zh stat_zh need main odds_o odds_o_fee margin "
-            "margin_fee fair_o spread stake_o volume quality").split()
+    keep = ("start live game_zh teams slug player player_zh stat_zh need main odds_o odds_u odds_o_fee odds_u_fee hide_u margin "
+            "margin_fee fair_o spread stake_o stake_u volume quality").split()
     teams = {en: {"zh": zh, "q": f"{en} {abbr} {alias}"} for en, (zh, abbr, alias) in TEAMS.items()}
     teams.update({t[0]: {"zh": t[1], "q": t[2]} for r in rows for t in split_title(r["game"])})
     players = {r["player"]: {"zh": r["player_zh"], "q": f"{r['player']} {r['player_alias']}".strip()} for r in rows}
@@ -546,11 +548,11 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 </div>
 <p class="hint" id="hint" hidden></p>
 <div class="wrap"><table><thead><tr><th>開賽（台灣）</th><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th>
-<th class="n">港賠</th><th class="n">抽水率</th><th class="n">抽水率<br>含手續費</th><th class="n">去水機率<br>（大）</th>
-<th class="n">價差</th><th class="n">可下金額<br>USD</th><th class="n">成交量</th><th>報價品質</th></tr></thead><tbody id="tb"></tbody></table>
+<th class="n">大<br>港賠</th><th class="n">小<br>港賠</th><th class="n">抽水率</th><th class="n">抽水率<br>含手續費</th><th class="n">去水機率<br>（大）</th>
+<th class="n">價差</th><th class="n">可下金額 USD<br>大 / 小</th><th class="n">成交量</th><th>報價品質</th></tr></thead><tbody id="tb"></tbody></table>
 <div class="empty" id="empty" hidden>沒有符合條件的盤口</div></div>
 <details><summary>計算方式與欄位說明</summary>
-<p>「≥」是達標所需的最低整數，例如原始球頭 10.5 顯示為 11。港賠不含本金 = 1 ÷ Yes 賣價 − 1，只列大分；抽水率仍用大小兩邊的價格計算。Polymarket 是撮合交易所，沒有莊家，這裡的抽水率來自買賣價差；「含手續費」再加上吃單方手續費。</p>
+<p>「≥」是達標所需的最低整數，例如原始球頭 10.5 顯示為 11。港賠不含本金：大 = 1 ÷ Yes 賣價 − 1，小 = 1 ÷（1 − Yes 買價）− 1。小分賠率只有 0.01 時不顯示，但抽水率仍有計入。抽水率 = 1 − 1 ÷（大的價格 + 小的價格）。Polymarket 是撮合交易所，沒有莊家，這裡的抽水率來自買賣價差；「含手續費」再加上吃單方手續費。</p>
 <p id="rule"></p><p>底色列為主線：同球員同項目中最接近五五波的線。</p>
 <p>結算規則與一般莊家不同：球員未上場判 No（小贏），不是退款；延長賽計入。出賽成疑的球員，大的賠率會因此偏高。</p></details>
 </main><script>
@@ -592,9 +594,9 @@ function draw(){
  R.forEach(r=>{const t=b.insertRow();t.className=(r.main?'main ':'')+(r.quality==='有效'?'':'low');
   const s=td(t,r.start.slice(5));if(r.live){const x=document.createElement('span');x.className='live';x.textContent='已開賽';s.append(x)}
   td(t,r.game_zh);const y=td(t,r.player_zh);if(r.player_zh!==r.player){const x=document.createElement('span');x.className='en';x.textContent=r.player;y.append(x)}td(t,r.stat_zh);td(t,r.need,'n');
-  td(t,o(v.fee?r.odds_o_fee:r.odds_o),'n odds');
+  td(t,o(v.fee?r.odds_o_fee:r.odds_o),'n odds');td(t,r.hide_u?'—':o(v.fee?r.odds_u_fee:r.odds_u),'n odds');
   td(t,p(r.margin),'n');td(t,p(r.margin_fee),'n');td(t,r.fair_o==null?'—':(r.fair_o*100).toFixed(1)+'%','n');td(t,f(r.spread,3),'n');
-  td(t,f(r.stake_o,0),'n');td(t,f(r.volume,0),'n');td(t,r.quality,r.quality==='有效'?'q ok':'q')});
+  td(t,f(r.stake_o,0)+' / '+f(r.stake_u,0),'n');td(t,f(r.volume,0),'n');td(t,r.quality,r.quality==='有效'?'q ok':'q')});
  $('tb').replaceWith(b);$('empty').hidden=R.length>0;
  $('sub').textContent=`更新時間 ${D.updated}（台灣，${age} 分鐘前）・顯示 ${R.length} / ${D.rows.length} 條線・有效報價 ${D.rows.filter(r=>r.quality==='有效').length} 條`+(D.refresh?`・頁面每 ${D.refresh<60?D.refresh+' 秒':Math.round(D.refresh/60)+' 分鐘'}重新載入`:'');
 }
