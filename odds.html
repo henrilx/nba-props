@@ -4,11 +4,11 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' https://api.the-odds-api.com">
 <title>NBA 球員盤口 多家基準賠率</title>
-<!-- 這個檔案不含金鑰，也不含任何賠率。金鑰、抽水設定與抓到的資料只存在使用者自己的瀏覽器。 -->
+<!-- 這個檔案不含金鑰，也不含任何賠率。共用賠率在 odds.enc，以 AES-256-GCM 加密，沒有密碼無法讀取。 -->
 <style>
 :root{--bg:#f6f7f8;--card:#fff;--ink:#1b2329;--mute:#66727c;--line:#dfe4e8;--acc:#0b6b5d;--warn:#9a5b00;--hl:#eaf4f2;--btn:#0b6b5d;--btnink:#fff}
 @media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--hl:#20312f;--btn:#5cc7b4;--btnink:#10201d}}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
 main{max-width:1320px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
@@ -52,13 +52,20 @@ td input{width:72px;text-align:right;padding:3px 6px}
 #ql>div.g{font-weight:600;border-top:1px solid var(--line);border-radius:0;margin-top:4px}#ql>div.g:first-child{border-top:0;margin-top:0}
 #ql>div.p{padding-left:22px}#ql small{color:var(--mute);font-weight:400;white-space:nowrap}
 #ql>div.on{background:var(--hl)}#ql>div[aria-selected=true]{color:var(--acc);font-weight:600}#ql>p{margin:0;padding:12px;color:var(--mute)}
+body.is-wait .self,body.is-wait .shared,body.is-shared .self,body.is-self .shared{display:none!important}
+#pw{width:240px}
 .empty{padding:36px;text-align:center;color:var(--mute)}
 details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
-</style></head><body><main>
+</style></head><body class="is-wait"><main>
 <h1>NBA 球員盤口 多家基準賠率</h1>
-<p class="sub">賠率為港賠，不含本金・<a href="./">回 Polymarket 盤口</a></p>
+<p class="sub">賠率為港賠，不含本金・<a href="./">回 Polymarket 盤口</a><span id="sw"></span></p>
 
-<section class="card"><h2>1. 選比賽並抓取</h2>
+<section class="card shared"><h2>共用基準賠率</h2>
+<div class="bar" id="lock"><label>共用密碼 <input type="password" id="pw" autocomplete="current-password" spellcheck="false"></label><label><input type="checkbox" id="pwkeep" checked>記在這台裝置</label><button class="go" id="open">開啟</button></div>
+<div class="bar" id="opened" hidden><span id="shinfo"></span><button id="again">重新檢查</button><button id="forget">登出這台裝置</button></div>
+<p class="msg" id="shmsg" hidden></p></section>
+
+<section class="card self"><h2>1. 選比賽並抓取</h2>
 <div class="bar">
  <label>The Odds API 金鑰 <input type="password" id="key" autocomplete="off" spellcheck="false"></label>
  <label><input type="checkbox" id="remember" checked>記在這台電腦的瀏覽器</label>
@@ -70,8 +77,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <div class="bar"><button class="go" id="fetch" disabled>抓取選取的比賽</button><span id="cost" class="mute"></span></div>
 <p class="msg" id="msg" hidden></p></section>
 
-<section class="card"><h2>2. 設定抽水率</h2>
-<div class="bar"><label><input type="number" id="margin" aria-label="抽水率" class="num" min="0" max="40" step="0.5" value="8"> %</label>
+<section class="card"><h2 class="self">2. 設定抽水率</h2><h2 class="shared">抽水率</h2>
+<div class="bar"><b class="shared" id="mfix"></b><label class="self"><input type="number" id="margin" aria-label="抽水率" class="num" min="0" max="40" step="0.5" value="8"> %</label>
 <span id="b365" class="mute">在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少</span><button id="apply" hidden>套用中位數</button></div></section>
 
 <div class="bar" style="margin-bottom:12px">
@@ -90,7 +97,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。大分算出來若高於抓到的市場最高賠率，會直接改用市場最高賠率，並以小字註明原本的數字；這時實際抽水會高於設定值。</p>
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
-<p>金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p></details>
+<p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
+<p class="shared">共用賠率由主管手動抓取，加密後放在網站上，每 5 分鐘自動檢查有沒有新資料。Bet365 自填的數字只存在這台裝置。請勿把密碼提供給組外的人。</p></details>
 </main><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
@@ -104,7 +112,7 @@ const ALL=MK.flatMap(g=>g[1]),ST=Object.fromEntries(ALL.map(m=>[m[0],m[1]])),SIX
 const FIELD={first_basket:1,first_team_basket:2,method_of_first_basket:1};   // 名單全開時，機率總和應為 1（兩隊各一位則為 2）
 const get=(k,d)=>{try{const v=localStorage.getItem(LS+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const put=(k,v)=>{try{localStorage.setItem(LS+k,JSON.stringify(v));return true}catch(e){return false}};
-let META={teams:{},names:{},injury:null},games=get('games',[]),data={},pick=new Set(get('pick',[])),b365=get('b365',{}),R=[];
+let META={teams:{},names:{},injury:null},games=get('games',[]),data={},pick=new Set(get('pick',[])),b365=get('b365',{}),R=[],shared=false,pass=get('pass','');
 
 /* ---------- 計算 ---------- */
 const L=p=>Math.log(p/(1-p)),E=x=>1/(1+Math.exp(-x));
@@ -216,7 +224,7 @@ function build(){R=[];skipped=0;const order=Object.keys(ST);
  const cur=$('fs').value||get('fs','');$('fs').replaceChildren(new Option('全部項目',''),...order.filter(k=>R.some(r=>r.st===k)).map(k=>new Option(ST[k],k)));$('fs').value=cur;if($('fs').selectedIndex<0)$('fs').value='';draw()}
 const take=r=>{const v=b365[r.k];return v>0&&r.p!=null?1-r.p*(1+v):null};
 const f=(v,d=2)=>v==null?'—':v.toFixed(d),pc=(v,d=1)=>v==null?'—':(v*100).toFixed(d)+'%';
-function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t.map(x=>x[0]));$('apply').hidden=!(m>0);
+function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t.map(x=>x[0]));$('apply').hidden=shared||!(m>0);
  if(!t.length){$('b365').textContent='在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少';return}
  const band=(a,b,s)=>{const x=t.filter(y=>y[1]>=a&&y[1]<b).map(y=>y[0]);return x.length?`${s} ${pc(med(x))}（${x.length} 條）`:''};
  $('b365').textContent=`Bet365 抽水中位數 ${pc(m)}，共 ${t.length} 條｜`+[band(.6,1.01,'大熱'),band(.35,.6,'五五波'),band(0,.35,'冷門')].filter(Boolean).join('、');
@@ -256,7 +264,7 @@ function draw(){
   td(t,when(r.at).slice(-5),'n q');td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(Math.min(r.lo,floor2(r.hi)))}～${f(floor2(r.hi))}（${r.books} 家）`,'n');
   const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
   i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
- $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':'還沒有資料';
+ $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':shared&&!$('lock').hidden?'請先輸入共用密碼':'還沒有資料';
  $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary()}
 /* ---------- 啟動 ---------- */
 for(const [name,list] of MK){const g=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');g.className='grp';h.textContent=name;m.className='mk';
@@ -273,6 +281,30 @@ $('six').onclick=()=>setPick(SIX);$('none').onclick=()=>setPick([]);
 $('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',8);for(const i of ['on2','on1'])$(i).checked=get(i,false);for(const i of ['n2','n1'])$(i).value=get(i,3);
 $('margin').oninput=()=>{put('margin',+$('margin').value||0);draw()};for(const i of ['fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
 $('fs').addEventListener('input',()=>put('fs',$('fs').value));
-drawGames();restore().then(v=>{data=v;drawGames();build()});
+/* ---------- 共用模式：雲端抓一次、加密，盤手用共用密碼看，不需要金鑰也不花點數 ---------- */
+function mode(m){shared=m==='shared';document.body.className='is-'+m;const a=document.createElement('a');a.href=shared?'#self':'#';a.textContent=shared?'用自己的金鑰抓取':'看共用賠率';$('sw').replaceChildren('・',a)}
+const warn=t=>{$('shmsg').hidden=!t;$('shmsg').textContent=t||''};let blob=null,seen='',kc=null;
+async function pull(){const r=await fetch('odds.enc?t='+Date.now(),{cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw Error('讀取失敗（'+r.status+'）');return new Uint8Array(await r.arrayBuffer())}
+async function unlock(b,pw){const salt=b.slice(0,16),id=pw+'|'+salt.join();
+ if(kc?.id!==id){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  kc={id,key:await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},k,{name:'AES-GCM',length:256},false,['decrypt'])}}
+ let raw;try{raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},kc.key,b.slice(28))}catch(e){throw Error('密碼不正確，或已經更換')}
+ return JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+async function show(pw,quiet){
+ try{const b=await pull();if(!b){warn('還沒有共用賠率，請主管先抓取一次');return false}
+  const v=await unlock(b,pw);$('lock').hidden=true;$('opened').hidden=false;warn('');
+  const ts=Object.values(v.data).map(d=>d.at).sort(),n=ts.length,last=ts[n-1],min=last?Math.round((Date.now()-Date.parse(last))/6e4):0;
+  $('shinfo').textContent=n?`共 ${n} 場・最近一次抓取 ${when(last)}（${min<60?min+' 分鐘':(min/60).toFixed(1)+' 小時'}前）`:'目前沒有尚未結束的比賽';
+  $('mfix').textContent=v.margin+' %（由主管設定）';
+  if(v.at!==seen&&!(quiet&&document.activeElement?.closest?.('#tb'))){seen=v.at;data=v.data;$('margin').value=v.margin;build()}
+  return true}catch(e){if(/密碼/.test(e.message)){$('lock').hidden=false;$('opened').hidden=true;data={};seen='';build()}warn(/fetch/i.test(e.message)?'連不到網站，請檢查網路':e.message);return false}}
+$('open').onclick=async()=>{const pw=$('pw').value.trim();if(!pw)return warn('請輸入共用密碼');$('open').disabled=true;if(await show(pw)){pass=pw;if($('pwkeep').checked)put('pass',pw);$('pw').value=''}$('open').disabled=false};
+$('pw').onkeydown=e=>{if(e.key==='Enter')$('open').click()};$('again').onclick=()=>show(pass);
+$('forget').onclick=()=>{try{localStorage.removeItem(LS+'pass')}catch(e){}location.reload()};
+onhashchange=()=>location.reload();
+(async()=>{let first=null;if(location.hash!=='#self')try{first=await pull()}catch(e){}
+ if(location.hash==='#self'||(!first&&!pass&&get('key',''))){mode('self');data=await restore();drawGames();build();return}
+ mode('shared');build();if(!first)warn('還沒有共用賠率，請主管先抓取一次');if(pass)await show(pass);setInterval(()=>{if(pass&&!$('opened').hidden)show(pass,true)},3e5)})();
+drawGames();
 fetch('meta.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{META=m;drawGames();build()}).catch(()=>{});
 </script></body></html>
