@@ -1,9 +1,11 @@
+# 定時抓 Polymarket NBA 球員盤口，發布到 GitHub Pages
+# GitHub 的排程常延遲到 40 分鐘以上才啟動，所以每次啟動後連續更新 6 輪，每輪約 10 分鐘
 name: 更新 NBA 球員盤口
 
 on:
   schedule:
     - cron: "3,13,23,33,43,53 * * * *"
-  workflow_dispatch:
+  workflow_dispatch:                      # 手動執行：立刻取代正在跑的那次
 
 permissions:
   contents: read
@@ -12,18 +14,27 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   publish:
+    name: 第 ${{ matrix.round }} 輪
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 20
+    strategy:
+      max-parallel: 1                     # 一輪接一輪
+      fail-fast: false                    # 某輪失敗不影響後面
+      matrix:
+        round: [1, 2, 3, 4, 5, 6]
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: 記錄開始時間
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
-      - name: 抓取盤口並產生網頁
+        with:
+          ref: main                       # 每輪都用最新的程式和譯名表
+      - name: 抓取盤口並產生網頁          # 失敗就停在這步，網站保留上一版
         run: |
           pip install -q pypdf==6.21.4 || echo "pypdf 安裝失敗，這次沒有傷病標記"
           python3 polymarket_nba_props.py --refresh 600 --out _site
@@ -31,6 +42,36 @@ jobs:
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-${{ matrix.round }}
           path: _site
-      - id: deployment
+
+      - name: 發布
+        id: deploy1
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ matrix.round }}
+      - name: 等 30 秒再試
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 30
+      - name: 發布（第 2 次）
+        id: deploy2
+        if: steps.deploy1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ matrix.round }}
+      - name: 等 60 秒再試
+        if: steps.deploy2.outcome == 'failure'
+        run: sleep 60
+      - name: 發布（第 3 次）
+        if: steps.deploy2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ matrix.round }}
+
+      - name: 等到下一輪
+        if: ${{ !cancelled() }}
+        run: |
+          left=$(( T0 + 580 - $(date +%s) ))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
