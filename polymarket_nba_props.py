@@ -235,7 +235,13 @@ def draft_names(players):
         if len(found) == len(want):
             break
         try:
-            en, zh = picks("en", f"{y} NBA draft"), picks("zh", f"{y}年NBA選秀")
+            en, zh = picks("en", f"{y} NBA draft"), {}
+            for title in (f"{y}年NBA選秀", f"{y}年NBA选秀"):    # 頁名繁簡不一，內容一律取台灣用詞
+                try:
+                    zh = picks("zh", title)
+                    break
+                except KeyError:
+                    pass
         except Exception as e:
             print(f"    {y} 年選秀頁讀取失敗（{e}）", file=sys.stderr)
             continue
@@ -271,14 +277,14 @@ def translate(rows, outdir):
     stale = (datetime.now(TPE) - timedelta(days=WIKI_RETRY_DAYS)).strftime("%Y-%m-%d")
     players = sorted({r["player"] for r in rows})
     need = [p for p in players if name_key(p) not in names
-            and (p not in cache or (not cache[p]["zh"] and (cache[p]["date"] < stale or cache[p].get("v") != 2)))][:WIKI_LIMIT]
+            and (p not in cache or (not cache[p]["zh"] and (cache[p]["date"] < stale or cache[p].get("v") != 3)))][:WIKI_LIMIT]
     if need:
         print(f"  向維基百科查 {len(need)} 位球員的譯名")
         try:
             got = wiki_names(need)
             got.update(draft_names([p for p, zh in got.items() if not zh]))
             for p, zh in got.items():
-                cache[p] = {"zh": zh, "date": today, "v": 2}
+                cache[p] = {"zh": zh, "date": today, "v": 3}
                 print(f"    {p} => {zh or '（查無中文條目）'}")
         except Exception as e:                      # 譯名查不到不影響盤口
             print(f"  警告：維基百科查詢失敗（{e}），先顯示英文名", file=sys.stderr)
