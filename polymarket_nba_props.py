@@ -9,7 +9,8 @@ Polymarket NBA 球員盤口抓取：得分 / 籃板 / 助攻 / 三分 / 抄截 /
   python polymarket_nba_props.py --refresh 600  只抓一次，但網頁每 600 秒重新載入（雲端排程用）
   python polymarket_nba_props.py --hours 48   抓未來 48 小時內開賽的場次（預設 24）
 
-只需要 Python 3.9 以上，不必安裝套件，也不需要 API 金鑰（只讀公開資料）。
+只需要 Python 3.9 以上，不需要 API 金鑰（只讀公開資料）。
+要標記出賽狀態（NBA 官方傷病報告是 PDF）才需另外安裝：pip install pypdf
 
 計算方式（p = 每股價格，贏了拿回 1）
   大的價格 = Yes 最佳賣價；小的價格 = 1 - Yes 最佳買價（兩邊掛單互為鏡像）
@@ -18,6 +19,7 @@ Polymarket NBA 球員盤口抓取：得分 / 籃板 / 助攻 / 三分 / 抄截 /
   含手續費港賠       = 1 / (p + 手續費) - 1
   超額率 overround   = 大的價格 + 小的價格 - 1
   抽水率 margin      = 1 - 1 / (大的價格 + 小的價格)
+  只開大分           = 小分沒報價或只有 0.01，算不出有意義的抽水率
   ≥                  = 贏「大」所需的最低整數，10.5 → 11
 
 譯名順序：names_zh.csv（可自行修改）→ 維基百科台灣用詞（球員條目，其次選秀頁）→ 英文原名
@@ -25,6 +27,7 @@ Polymarket NBA 球員盤口抓取：得分 / 籃板 / 助攻 / 三分 / 抄截 /
 import argparse
 import csv
 import html
+import io
 import json
 import math
 import os
@@ -60,14 +63,17 @@ TEAMS = {   # 英文隊名: (台灣譯名, 縮寫, 搜尋別名)
     "Spurs": ("馬刺", "SAS", "聖安東尼奧"), "Raptors": ("暴龍", "TOR", "多倫多 猛龍"),
     "Jazz": ("爵士", "UTA", "猶他"), "Wizards": ("巫師", "WAS", "華盛頓"),
 }
+INJURY = {"questionable": "出賽成疑", "doubtful": "可能缺陣", "out": "缺陣", "probable": "可能出賽"}
 WIKI_LIMIT = 400       # 每次執行最多向維基百科查幾位新球員
 WIKI_SECONDS = 200     # 每次執行最多花幾秒查譯名
 WIKI_RETRY_DAYS = 7    # 維基百科沒有中文條目的球員，幾天後再查一次
 # ----------------------------------
 
+OVER_ONLY = "只開大分"
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAMMA = os.environ.get("PM_GAMMA", "https://gamma-api.polymarket.com")
 CLOB = os.environ.get("PM_CLOB", "https://clob.polymarket.com")
+INJURY_URL = os.environ.get("PM_INJURY", "https://ak-static.cms.nba.com/referee/injury/Injury-Report_{}.pdf")
 WIKI = os.environ.get("PM_WIKI", "https://{}.wikipedia.org/w/api.php")
 TPE = timezone(timedelta(hours=8))
 PAGE, BOOK_BATCH, MAX_PAGES = 100, 400, 300
@@ -299,6 +305,81 @@ def translate(rows, outdir):
         print(f"  沒有譯名、顯示英文：{len(miss)} 位（{'、'.join(miss)}）")
 
 
+def eastern(t):
+    """UTC → 美東時間（Windows 沒有內建時區資料，所以自己算夏令時間）。"""
+    def sunday(month, nth):
+        d = datetime(t.year, month, 1, tzinfo=timezone.utc)
+        return d + timedelta(days=(6 - d.weekday()) % 7 + 7 * (nth - 1))
+    dst = sunday(3, 2) + timedelta(hours=7) <= t < sunday(11, 1) + timedelta(hours=6)
+    return t.astimezone(timezone(timedelta(hours=-4 if dst else -5)))
+
+
+def latest_injury_report(now):
+    """官方報告每 15 分鐘一份，檔名含美東時間；從現在往回找最近的一份。"""
+    t = eastern(now)
+    t = t.replace(minute=t.minute // 15 * 15, second=0, microsecond=0)
+    for _ in range(4 * 18):
+        url = INJURY_URL.format(t.strftime("%Y-%m-%d_%I_%M%p"))
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return t, resp.read()
+        except urllib.error.HTTPError as e:         # 還沒發布的時段回 403/404
+            if e.code not in (403, 404):
+                raise
+        t -= timedelta(minutes=15)
+    raise RuntimeError("最近 18 小時都找不到報告")
+
+
+def squash(s):
+    s = unicodedata.normalize("NFKD", s)
+    return re.sub(r"[^a-z0-9,]", "", "".join(c for c in s if not unicodedata.combining(c)).lower())
+
+
+def injury_status(text, players_by_date):
+    """報告格式為「姓, 名 狀態」。去掉空白後直接找，不依賴表格排版；依比賽日期分段，避免背靠背對錯場。"""
+    parts = re.split(r"(\d{2}/\d{2}/\d{4})", text)
+    days = {}
+    for d, body in zip(parts[1::2], parts[2::2]):
+        key = f"{d[6:]}-{d[:2]}-{d[3:5]}"
+        days[key] = days.get(key, "") + squash(body)
+    out = {}
+    for day, player in players_by_date:
+        words = name_key(player).split()
+        if day in days and len(words) > 1:
+            m = re.search(re.escape("".join(words[1:])) + r"(?:jr|sr|ii|iii|iv)?," + re.escape(words[0])
+                          + r"(out|questionable|doubtful|probable|available)", days[day])
+            if m:
+                out[(day, player)] = m.group(1)
+    return out, sorted(days)
+
+
+def add_injuries(rows, now):
+    """回傳報告時間（台灣）；讀不到回傳 None，網頁會提示沒有標記。"""
+    for r in rows:
+        r["injury"], r["injury_zh"] = "", ""
+    try:
+        from pypdf import PdfReader
+        t, pdf = latest_injury_report(now)
+        text = "\n".join(pg.extract_text() for pg in PdfReader(io.BytesIO(pdf)).pages)
+        found, days = injury_status(text, {(r["slug"][-10:], r["player"]) for r in rows})
+        if not days:
+            raise RuntimeError("報告裡找不到比賽日期，格式可能改了")
+    except ImportError:
+        print("  未安裝 pypdf，略過傷病標記（pip install pypdf）", file=sys.stderr)
+        return None
+    except Exception as e:
+        print(f"  警告：官方傷病報告讀取失敗（{e}），這次沒有出賽標記", file=sys.stderr)
+        return None
+    for r in rows:
+        st = found.get((r["slug"][-10:], r["player"]), "")
+        if st in INJURY:
+            r["injury"], r["injury_zh"] = st, INJURY[st]
+    print(f"  傷病報告 {t:%m-%d %H:%M} 美東，涵蓋 {'、'.join(days)}，對到 {len(found)} 位："
+          + "、".join(f"{p}={s}" for (_, p), s in sorted(found.items())))
+    return t.astimezone(TPE).strftime("%m-%d %H:%M")
+
+
 def fetch_markets(stat):
     out, cursor = [], None
     for _ in range(MAX_PAGES):
@@ -391,7 +472,10 @@ def price_row(r):
     if over is None and under is None:
         r["quality"] = "無報價"
         return
-    if over is None or under is None:               # 只有一邊有價，算不出抽水
+    if over is not None and (under is None or round(r["odds_u"], 2) <= 0.01):
+        r["quality"] = OVER_ONLY                    # 小分沒人開，或只有 0.01 的象徵性掛單
+        return
+    if over is None or under is None:
         r["quality"] = "單邊"
         return
     s, sf = over + under, of + uf
@@ -410,15 +494,14 @@ def price_row(r):
 
 
 def mark_main(rows):
-    """主線：同球員同項目中，雙邊有價且最接近五五波的線；優先從價差合格的挑。"""
+    """主線：同球員同項目中，大分價格最接近 0.5 的線。"""
     groups = {}
     for r in rows:
         r["main"] = False
-        if r["fair_o"] is not None:
+        if r["odds_o"] is not None:
             groups.setdefault((r["slug"], r["player"], r["stat"]), []).append(r)
     for g in groups.values():
-        good = [r for r in g if r["quality"] != "價差大"] or g
-        min(good, key=lambda r: (abs(r["fair_o"] - 0.5), r["line"]))["main"] = True
+        min(g, key=lambda r: (abs(r["ask"] - 0.5), r["line"]))["main"] = True
 
 
 def collect(hours, outdir):
@@ -433,13 +516,14 @@ def collect(hours, outdir):
         price_row(r)
     mark_main(rows)
     translate(rows, outdir)
+    injury_time = add_injuries(rows, now)
     order = list(STATS)
     rows.sort(key=lambda r: (r["start"], r["slug"], r["player"], order.index(r["stat"]), r["line"]))
-    return rows, failed
+    return rows, failed, injury_time
 
 
 CSV_COLS = [
-    ("開賽(台灣)", "start"), ("狀態", "live"), ("場次", "game_zh"), ("球員", "player_zh"), ("球員英文", "player"),
+    ("開賽(台灣)", "start"), ("狀態", "live"), ("場次", "game_zh"), ("球員", "player_zh"), ("球員英文", "player"), ("出賽狀態", "injury_zh"),
     ("項目", "stat_zh"), ("≥", "need"), ("主線", "main"),
     ("大港賠", "odds_o"), ("小港賠", "odds_u"), ("抽水率%", "margin"), ("超額率%", "overround"),
     ("大港賠(含手續費)", "odds_o_fee"), ("小港賠(含手續費)", "odds_u_fee"),
@@ -453,6 +537,8 @@ PCT = {"margin", "overround", "margin_fee", "overround_fee", "fair_o"}
 
 def csv_cell(r, k):
     v = r[k]
+    if k == "margin" and r["quality"] == OVER_ONLY:
+        return OVER_ONLY
     if v is None:
         return ""
     if k == "live":
@@ -479,15 +565,14 @@ def save(path, text, encoding):
         print(f"  {os.path.basename(path)} 正被其他程式開啟（例如 Excel），這次沒有更新", file=sys.stderr)
 
 
-def write_outputs(rows, failed, outdir, refresh):
-    import io
+def write_outputs(rows, failed, outdir, refresh, injury_time=None):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([c for c, _ in CSV_COLS])
     w.writerows([[csv_cell(r, k) for _, k in CSV_COLS] for r in rows])
     save(os.path.join(outdir, "polymarket_nba_props.csv"), buf.getvalue(), "utf-8-sig")
 
-    keep = ("start live game_zh teams slug player player_zh stat_zh need main odds_o odds_u odds_o_fee odds_u_fee margin "
+    keep = ("start live game_zh teams slug player player_zh injury injury_zh stat_zh need main odds_o odds_u odds_o_fee odds_u_fee margin "
             "margin_fee fair_o spread stake_o stake_u volume quality").split()
     teams = {en: {"zh": zh, "q": f"{en} {abbr} {alias}"} for en, (zh, abbr, alias) in TEAMS.items()}
     teams.update({t[0]: {"zh": t[1], "q": t[2]} for r in rows for t in split_title(r["game"])})
@@ -495,7 +580,7 @@ def write_outputs(rows, failed, outdir, refresh):
     data = {
         "rows": [{k: (round(r[k], 5) if isinstance(r[k], float) else r[k]) for k in keep} for r in rows],
         "updated": datetime.now(TPE).strftime("%Y-%m-%d %H:%M:%S"),
-        "ts": int(time.time() * 1000), "refresh": refresh, "failed": failed,
+        "ts": int(time.time() * 1000), "refresh": refresh, "injury_time": injury_time, "over_only": OVER_ONLY, "failed": failed,
         "fee_unknown": sum(r["fee_unknown"] for r in rows),
         "max_spread": MAX_SPREAD, "min_stake": MIN_STAKE_USD, "stats": list(STATS.values()),
         "teams": teams, "players": players,
@@ -533,6 +618,9 @@ tr.low td.odds{font-weight:400;color:var(--mute)}
 .live{color:var(--warn);font-size:12px;margin-left:6px}
 a{color:var(--acc)}
 .en{display:block;color:var(--mute);font-size:12px;line-height:1.3}
+.inj{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid currentColor;border-radius:9px;font-size:11.5px;line-height:1.5;color:var(--warn)}
+.inj.probable{color:var(--mute)}
+.none{color:var(--mute);font-size:12.5px}
 .hint{margin:0 0 10px;color:var(--warn)}
 input[type=search]{width:210px}
 .empty{padding:40px;text-align:center;color:var(--mute)}
@@ -557,8 +645,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <div class="empty" id="empty" hidden>沒有符合條件的盤口</div></div>
 <details><summary>計算方式與欄位說明</summary>
 <p>「≥」是達標所需的最低整數，例如原始球頭 10.5 顯示為 11。港賠不含本金：大 = 1 ÷ Yes 賣價 − 1，小 = 1 ÷（1 − Yes 買價）− 1。抽水率 = 1 − 1 ÷（大的價格 + 小的價格）。Polymarket 是撮合交易所，沒有莊家，這裡的抽水率來自買賣價差；「含手續費」再加上吃單方手續費。</p>
-<p id="rule"></p><p>底色列為主線：同球員同項目中最接近五五波的線。</p>
-<p>結算規則與一般莊家不同：球員未上場判 No（小贏），不是退款；延長賽計入。出賽成疑的球員，大的賠率會因此偏高。</p></details>
+<p id="rule"></p><p>底色列為主線：同球員同項目中，大分價格最接近 0.5 的線。</p>
+<p>出賽標記取自 NBA 官方傷病報告（出賽成疑 Questionable、可能缺陣 Doubtful、缺陣 Out、可能出賽 Probable）。結算規則與一般莊家不同：球員未上場判 No（小贏），不是退款；延長賽計入。有標記的球員，大的賠率含缺陣風險，會因此偏高，不能直接跟會退款的盤口比。</p></details>
 </main><script>
 const D=__DATA__,$=i=>document.getElementById(i),ids=['team','player','game','stat','when','fee','ok','main'],KEY='pm-nba-props-2';
 const add=(s,v,t)=>s.add(new Option(t,v));
@@ -581,8 +669,8 @@ function match(text,dict){
    if(best<Infinity){got=keys.filter((k,i)=>sc[i]===best);guess.push(`「${part.trim()}」→ ${got.slice(0,5).map(k=>dict[k].zh).join('、')}${got.length>5?` 等 ${got.length} 個`:''}`)}else none.push(`「${part.trim()}」`)}
   got.forEach(k=>hit.add(k))}
  return {hit,guess,none}}
-$('rule').textContent=`有效 = 價差 ≤ ${D.max_spread} 且兩邊最佳價位可下金額都 ≥ $${D.min_stake}；單邊 = 只有一邊有價，算不出抽水率。`;
-const al=[];const age=Math.max(0,Math.round((Date.now()-D.ts)/6e4));if(D.refresh&&Date.now()-D.ts>D.refresh*3000)al.push(`資料已 ${age} 分鐘沒有更新，請勿當作即時報價`);if(D.failed)al.push(`${D.failed} 條線讀不到掛單簿，改用清單報價，沒有掛單量`);if(D.fee_unknown)al.push(`${D.fee_unknown} 條線缺手續費率，含手續費數字偏低`);
+$('rule').textContent=`有效 = 價差 ≤ ${D.max_spread} 且兩邊最佳價位可下金額都 ≥ $${D.min_stake}。只開大分 = 小分沒報價或只有 0.01，沒有人真的在開小分，算不出有意義的抽水率。`;
+const al=[];if(!D.injury_time)al.push('這次沒有讀到官方傷病報告，球員沒有標記不代表確定出賽');const age=Math.max(0,Math.round((Date.now()-D.ts)/6e4));if(D.refresh&&Date.now()-D.ts>D.refresh*3000)al.push(`資料已 ${age} 分鐘沒有更新，請勿當作即時報價`);if(D.failed)al.push(`${D.failed} 條線讀不到掛單簿，改用清單報價，沒有掛單量`);if(D.fee_unknown)al.push(`${D.fee_unknown} 條線缺手續費率，含手續費數字偏低`);
 if(al.length){$('alert').hidden=false;$('alert').textContent=al.join('；')}
 let S={};try{S=JSON.parse(sessionStorage.getItem(KEY))||{}}catch(e){}
 ids.forEach(i=>{const e=$(i);if(i in S){if(e.type==='checkbox')e.checked=S[i];else{e.value=S[i];if(e.value!==S[i])e.value=''}}e.addEventListener('input',draw)});
@@ -597,12 +685,12 @@ function draw(){
  const o=x=>x==null?'—':x.toFixed(3),b=document.createElement('tbody');b.id='tb';
  R.forEach(r=>{const t=b.insertRow();t.className=(r.main?'main ':'')+(r.quality==='有效'?'':'low');
   const s=td(t,r.start.slice(5));if(r.live){const x=document.createElement('span');x.className='live';x.textContent='已開賽';s.append(x)}
-  td(t,r.game_zh);const y=td(t,r.player_zh);if(r.player_zh!==r.player){const x=document.createElement('span');x.className='en';x.textContent=r.player;y.append(x)}td(t,r.stat_zh);td(t,r.need,'n');
+  td(t,r.game_zh);const y=td(t,r.player_zh);if(r.injury){const x=document.createElement('span');x.className='inj '+r.injury;x.textContent=r.injury_zh;x.title='官方傷病報告：'+r.injury[0].toUpperCase()+r.injury.slice(1)+'。未上場判小贏，賠率含缺陣風險';y.append(x)}if(r.player_zh!==r.player){const x=document.createElement('span');x.className='en';x.textContent=r.player;y.append(x)}td(t,r.stat_zh);td(t,r.need,'n');
   td(t,o(v.fee?r.odds_o_fee:r.odds_o),'n odds');td(t,o(v.fee?r.odds_u_fee:r.odds_u),'n odds');
-  td(t,p(r.margin),'n');td(t,p(r.margin_fee),'n');td(t,r.fair_o==null?'—':(r.fair_o*100).toFixed(1)+'%','n');td(t,f(r.spread,3),'n');
+  r.quality===D.over_only?td(t,D.over_only,'n none'):td(t,p(r.margin),'n');td(t,p(r.margin_fee),'n');td(t,r.fair_o==null?'—':(r.fair_o*100).toFixed(1)+'%','n');td(t,f(r.spread,3),'n');
   td(t,f(r.stake_o,0)+' / '+f(r.stake_u,0),'n');td(t,f(r.volume,0),'n');td(t,r.quality,r.quality==='有效'?'q ok':'q')});
  $('tb').replaceWith(b);$('empty').hidden=R.length>0;
- $('sub').textContent=`更新時間 ${D.updated}（台灣，${age} 分鐘前）・顯示 ${R.length} / ${D.rows.length} 條線・有效報價 ${D.rows.filter(r=>r.quality==='有效').length} 條`+(D.refresh?`・頁面每 ${D.refresh<60?D.refresh+' 秒':Math.round(D.refresh/60)+' 分鐘'}重新載入`:'');
+ $('sub').textContent=`更新時間 ${D.updated}（台灣，${age} 分鐘前）${D.injury_time?'・傷病報告 '+D.injury_time:''}・顯示 ${R.length} / ${D.rows.length} 條線・有效報價 ${D.rows.filter(r=>r.quality==='有效').length} 條`+(D.refresh?`・頁面每 ${D.refresh<60?D.refresh+' 秒':Math.round(D.refresh/60)+' 分鐘'}重新載入`:'');
 }
 draw();if(D.refresh)setTimeout(()=>location.reload(),D.refresh*1000);
 </script></body></html>
@@ -621,8 +709,8 @@ def main():
     while True:
         print(datetime.now(TPE).strftime("[%H:%M:%S] 抓取中…"))
         try:
-            rows, failed = collect(a.hours, a.out)
-            write_outputs(rows, failed, a.out, watch or max(0, a.refresh))
+            rows, failed, injury_time = collect(a.hours, a.out)
+            write_outputs(rows, failed, a.out, watch or max(0, a.refresh), injury_time)
             ok = sum(r["quality"] == "有效" for r in rows)
             print(f"  完成：{len(rows)} 條線，有效報價 {ok} 條 → {os.path.abspath(a.out)}")
         except Exception as e:

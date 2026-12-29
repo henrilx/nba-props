@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: 抓取盤口並產生網頁
         run: |
+          pip install -q pypdf==6.21.4 || echo "pypdf 安裝失敗，這次沒有傷病標記"
           python3 polymarket_nba_props.py --refresh 600 --out _site
           mv _site/polymarket_nba_props.html _site/index.html
       - uses: actions/configure-pages@v5
