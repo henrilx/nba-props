@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-共用基準賠率：手動觸發時向 The Odds API 抓一次，加密後放上網站給盤手看。
-由 .github/workflows/update.yml 執行；沒有手動觸發抓取時只會沿用上次的加密檔，不花點數。
+共用基準賠率：盤手在 odds.html 勾選比賽和玩法後，由 .github/workflows/fetch-odds.yml 執行。
+向 The Odds API 抓一次，合併到現有資料，加密後存到 odds-data 分支，所有人看同一份。
+沒有排程；沒有收到網頁送來的 ODDS_REQUEST 時只會重新加密，不花點數。
 
-需要兩個 GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）。抽水率由盤手在網頁上輸入。
-執行紀錄是公開的，所以這支程式不會印出賠率、金鑰或密碼。
+GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）、
+                ODDS_TRIGGER_TOKEN（只有 Actions 權限的 GitHub 權杖，讓網頁能啟動抓取）
+GitHub Variables（選填）：ODDS_DAILY_LIMIT（每天最多花幾點，預設 150）
+執行紀錄是公開的，所以這支程式不會印出賠率、金鑰、密碼或權杖。
 """
 import gzip
 import json
@@ -20,10 +23,9 @@ import polymarket_nba_props as P
 API = os.environ.get("ODDS_API", "https://api.the-odds-api.com/v4/sports/basketball_nba")
 ITER = 600_000            # PBKDF2 次數，要和 odds.html 一致
 MIN_PASSWORD = 16
-HOURS = 24                # 只抓未來幾小時內開賽的比賽
+HOURS = 40                # 只抓未來幾小時內開賽的比賽
 KEEP_HOURS = 5            # 開賽後幾小時從共用資料移除
-STATE_DIR, OUT = sys.argv[1], sys.argv[2]
-ENC, STATE = os.path.join(STATE_DIR, "odds.enc"), os.path.join(STATE_DIR, "state.json")
+ENC = sys.argv[1]
 
 
 class Stop(Exception):
@@ -67,40 +69,27 @@ def market_list():
     return [(k, zh, bool(a)) for k, zh, a in re.findall(r"\['(\w+)','([^']+)'(,1)?\]", text)]
 
 
-def pick_markets(mode, custom):
-    ms = market_list()
-    if "自訂" not in mode:
-        full = "僅主盤" not in mode
-        return [x for k, _, _ in ms[:6] for x in ([k, k + "_alternate"] if full else [k])]
-    by, out = {zh.replace(" ", "").lower(): (k, a) for k, zh, a in ms}, []
-    for part in re.split(r"[、,，;；\n]+", custom.replace("＋", "+")):
-        name = part.replace(" ", "").lower()
-        if not name:
-            continue
-        full = name.endswith("全抓")
-        name = re.sub(r"[:：]?(全抓|僅主盤)$", "", name)
-        if name not in by:
-            raise Stop(f"看不懂玩法「{part.strip()}」。可用：{'、'.join(zh for _, zh, _ in ms)}")
-        k, alt = by[name]
-        out += [k, k + "_alternate"] if full and alt else [k]
-    if not out:
-        raise Stop("選了自訂玩法，但沒有填要抓哪些")
-    return list(dict.fromkeys(out))
+def read_request(text):
+    """網頁送來的 {"rid": 編號, "g": [[客隊, 主隊, 開賽時間], …], "m": [玩法, …]}"""
+    try:
+        q = json.loads(text)
+        rid, games, markets = str(q["rid"])[:40], [tuple(map(str, g)) for g in q["g"]], [str(m) for m in q["m"]]
+        assert all(len(g) == 3 for g in games)
+        games = [(a, h, when(t)) for a, h, t in games]
+    except (ValueError, KeyError, TypeError, AssertionError):
+        raise Stop("網頁送來的內容格式不對，請重新整理網頁再試")
+    known = {k for k, _, _ in market_list()} | {k + "_alternate" for k, _, a in market_list() if a}
+    if not games or not markets or set(markets) - known:
+        raise Stop("沒有選到比賽或玩法，或玩法不存在")
+    return rid, games, list(dict.fromkeys(markets))
 
 
-def pick_teams(text):
-    """回傳英文隊名集合；沒填回傳 None（全部）。"""
-    want = [w for w in re.split(r"[、,，;；\s]+", text.strip()) if w]
-    if not want:
-        return None
-    out = set()
-    for w in want:
-        hit = {en for en, (zh, abbr, alias) in P.TEAMS.items()
-               if w.lower() in [x.lower() for x in (en, zh, abbr, *alias.split())]}
-        if not hit:
-            raise Stop(f"找不到球隊「{w}」")
-        out |= hit
-    return out
+def when(t):
+    return datetime.fromisoformat(t.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def teams_of(away, home):
+    return {t[0] for t in P.split_title(f"{away} vs. {home}")}
 
 
 def api(path, key):
@@ -108,8 +97,8 @@ def api(path, key):
                                                       "User-Agent": "nba-props-report/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=40) as r:
-            left = r.headers.get("x-requests-remaining")
-            return json.loads(r.read()), None if left is None else int(float(left))
+            head = [r.headers.get("x-requests-" + k) for k in ("remaining", "last")]
+            return (json.loads(r.read()), *(None if x is None else int(float(x)) for x in head))
     except urllib.error.HTTPError as e:
         try:
             code = json.loads(e.read()).get("error_code", "")
@@ -139,101 +128,95 @@ def quotes(d, zh):
     return q
 
 
-def fetch(data, key):
-    markets = pick_markets(os.environ.get("ODDS_MODE", ""), os.environ.get("ODDS_MARKETS", ""))
-    teams = pick_teams(os.environ.get("ODDS_TEAMS", ""))
-    try:
-        limit = int(os.environ.get("ODDS_LIMIT") or 60)
-    except ValueError:
-        raise Stop("點數上限要填整數")
+def fetch(box, key, want, markets, limit):
+    """抓取並合併到 box。回傳要顯示給盤手的結果文字。"""
     zh = {k: n for k, n, _ in market_list()}
-    now = datetime.now(timezone.utc)
-    events, left = api("/events", key)
+    now, today = datetime.now(timezone.utc), datetime.now(P.TPE).strftime("%Y-%m-%d")
+    if box["usage"].get("day") != today:
+        box["usage"] = {"day": today, "used": 0}
+    events, left, _ = api("/events", key)
+    box["left"] = left
     games = []
     for e in sorted(events, key=lambda e: e["commence_time"]):
-        start = datetime.fromisoformat(e["commence_time"].replace("Z", "+00:00"))
-        names = {t[0] for t in P.split_title(f"{e['away_team']} vs. {e['home_team']}")}
-        if now < start <= now + timedelta(hours=HOURS) and (teams is None or names & teams):
+        start, names = when(e["commence_time"]), teams_of(e["away_team"], e["home_team"])
+        if now < start <= now + timedelta(hours=HOURS) and any(
+                teams_of(a, h) == names and abs(t - start) < timedelta(hours=12) for a, h, t in want):
             games.append(e)
     if not games:
-        raise Stop(f"未來 {HOURS} 小時沒有符合條件的比賽，沒有扣點")
-    room = min(limit, left if left is not None else limit) // len(markets)
+        raise Stop("找不到選取的比賽，可能已經開賽，沒有扣點")
+    rest = limit - box["usage"]["used"]
+    room = max(0, min(rest, rest if left is None else left)) // len(markets)
     skipped, games = games[room:], games[:room]
     if not games:
-        raise Stop(f"一場最多要 {len(markets)} 點，超過這次上限或剩餘額度，沒有抓取")
-    done, start_left = [], left
+        raise Stop(f"點數不夠：一場最多要 {len(markets)} 點，今天還能用 {max(0, rest)} 點，本月剩 {left} 點，沒有抓取")
+    done, cost, errors = [], 0, []
     for e in games:
         name = " vs ".join(t[1] for t in P.split_title(f"{e['away_team']} vs. {e['home_team']}"))
         try:
-            d, l = api(f"/events/{e['id']}/odds?regions=us&oddsFormat=decimal&markets="
-                       + ",".join("player_" + m for m in markets), key)
+            d, left, last = api(f"/events/{e['id']}/odds?regions=us&oddsFormat=decimal&markets="
+                                + ",".join("player_" + m for m in markets), key)
         except Stop as err:
-            say(f"⚠️ {name}：{err}")
+            errors.append(f"{name}：{err}")
             if "額度" in str(err) or "金鑰" in str(err):
                 break
             continue
-        left = l if l is not None else left
+        new, old, taken = quotes(d, zh), box["data"].get(e["id"], {}), set(markets)
+        cost += last if last is not None else len({(x[3], x[1]) for x in new})
+        box["left"] = left if left is not None else box["left"]
         at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        new, old, taken = quotes(d, zh), data.get(e["id"], {}), set(markets)
         keep = [x for x in old.get("q", []) if x[3] + ("_alternate" if x[1] else "") not in taken]
         if keep or new:
-            data[e["id"]] = {"g": {"id": e["id"], "home": e["home_team"], "away": e["away_team"], "t": e["commence_time"]},
-                             "at": at, "t": {**old.get("t", {}), **{m: at for m in markets}}, "q": keep + new}
+            box["data"][e["id"]] = {
+                "g": {"id": e["id"], "home": e["home_team"], "away": e["away_team"], "t": e["commence_time"]},
+                "at": at, "t": {**old.get("t", {}), **{m: at for m in markets}}, "q": keep + new}
         done.append(name + ("" if new else "（莊家還沒開）"))
-    used = "" if left is None or start_left is None else f"，用了 {start_left - left} 點，本月剩 {left} 點"
-    say(f"✅ 基準賠率已抓 {len(done)} 場{used}\n\n" + "\n".join("- " + n for n in done))
+    box["usage"]["used"] += cost
+    if not done:
+        raise Stop("；".join(errors))
+    text = f"已抓 {len(done)} 場（{'、'.join(done)}），用了 {cost} 點"
     if skipped:
-        say(f"⚠️ 另有 {len(skipped)} 場因點數上限沒有抓，需要的話請調高「最多花幾點」")
-    return bool(done)
+        text += f"；另有 {len(skipped)} 場因點數上限沒有抓"
+    return text + ("；" + "；".join(errors) if errors else "")
 
 
 def main():
-    os.makedirs(STATE_DIR, exist_ok=True)
-    os.makedirs(OUT, exist_ok=True)
     key, password = os.environ.get("ODDS_API_KEY", "").strip(), os.environ.get("ODDS_PASSWORD", "").strip()
-    want = os.environ.get("ODDS_FETCH") == "true"
     missing = [n for n in ("ODDS_API_KEY", "ODDS_PASSWORD") if not os.environ.get(n, "").strip()]
     if missing:
-        if want:
-            raise Stop("尚未設定 GitHub Secrets：" + "、".join(missing))
-        return print("共用基準賠率尚未設定，略過")
+        raise Stop("尚未設定 GitHub Secrets：" + "、".join(missing))
     if len(password) < MIN_PASSWORD:
         raise Stop(f"ODDS_PASSWORD 至少要 {MIN_PASSWORD} 個字")
+    try:
+        limit = int(os.environ.get("ODDS_DAILY_LIMIT") or 150)
+    except ValueError:
+        raise Stop("ODDS_DAILY_LIMIT 要填整數")
     old = None
     if os.path.exists(ENC):
         with open(ENC, "rb") as f:
             old = decrypt(f.read(), password)
         if old is None:
-            say("⚠️ 共用密碼已更換，舊資料無法沿用，請重新抓取一次")
-            os.remove(ENC)
-    state = {}
-    if os.path.exists(STATE):
-        with open(STATE, encoding="utf-8") as f:
-            state = json.load(f)
-    data, run = dict((old or {}).get("data", {})), os.environ.get("GITHUB_RUN_ID", "")
-    fetched, problem = False, None
-    if want and (not run or state.get("run") != run):       # 重跑同一次執行時不重複扣點
+            say("⚠️ 共用密碼已更換，舊資料無法沿用，請重新抓取")
+    old = old or {}
+    box = {k: old.get(k, d) for k, d in (("data", {}), ("usage", {}), ("left", None), ("result", None))}
+    text, problem = os.environ.get("ODDS_REQUEST", "").strip(), None
+    if text:
+        rid = ""
         try:
-            fetched = fetch(data, key)
+            rid, want, markets = read_request(text)
+            msg = fetch(box, key, want, markets, limit)
         except Stop as e:
-            problem = e
-        if fetched:
-            state["run"] = run
+            problem, msg = e, str(e)
+        box["result"] = {"rid": rid, "ok": problem is None, "text": msg}
+        if not problem:
+            say(f"✅ {msg}，本月剩 {box['left']} 點")
+    else:
+        say("沒有收到抓取要求，只更新設定，沒有扣點")
     cut = (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    data = {k: v for k, v in data.items() if v["g"]["t"] > cut}
-    if fetched or (old and old["data"].keys() != data.keys()):
-        at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with open(ENC, "wb") as f:
-            f.write(encrypt({"v": 1, "at": at, "data": data}, password))
-        with open(STATE, "w", encoding="utf-8") as f:
-            json.dump(state, f)
-        if os.environ.get("GITHUB_OUTPUT"):
-            with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                f.write("changed=true\n")
-        print("已更新共用基準賠率的加密檔")
-    if os.path.exists(ENC):
-        with open(ENC, "rb") as f, open(os.path.join(OUT, "odds.enc"), "wb") as g:
-            g.write(f.read())
+    box["data"] = {k: v for k, v in box["data"].items() if v["g"]["t"] > cut}
+    box.update(v=2, at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"), limit=limit,
+               token=os.environ.get("ODDS_TRIGGER_TOKEN", "").strip() or None)
+    with open(ENC, "wb") as f:
+        f.write(encrypt(box, password))
     if problem:
         raise problem
 

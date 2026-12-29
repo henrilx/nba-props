@@ -6,26 +6,6 @@ on:
   schedule:
     - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:                      # 手動執行：立刻取代正在跑的那次
-    inputs:
-      odds_mode:
-        description: 抓取基準賠率（會扣 The Odds API 點數）
-        type: choice
-        default: 不抓，只更新 Polymarket
-        options:
-          - 不抓，只更新 Polymarket
-          - 常用六種 全抓（每場最多 12 點）
-          - 常用六種 僅主盤（每場最多 6 點）
-          - 自訂玩法（填在下面）
-      odds_teams:
-        description: 只抓這些球隊的比賽，例如 湖人、勇士（留空 = 未來 24 小時全部）
-        type: string
-      odds_limit:
-        description: 這次最多花幾點
-        type: string
-        default: "60"
-      odds_markets:
-        description: 自訂玩法，例如 得分全抓、籃板僅主盤、大二元
-        type: string
 
 permissions:
   contents: read
@@ -62,34 +42,6 @@ jobs:
           mv _site/polymarket_nba_props.html _site/index.html
           cp odds.html _site/
 
-      # 多家基準賠率：只有手動選擇抓取時才會花點數，其他時候沿用上次的加密檔
-      - name: 取回上次的共用賠率
-        uses: actions/cache/restore@v4
-        with:
-          path: .odds
-          key: odds-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.round }}
-          restore-keys: odds-
-      - name: 共用基準賠率
-        id: odds
-        continue-on-error: true           # 失敗不影響 Polymarket 頁面
-        env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          ODDS_PASSWORD: ${{ secrets.ODDS_PASSWORD }}
-          ODDS_FETCH: ${{ github.event_name == 'workflow_dispatch' && matrix.round == 1 && !startsWith(inputs.odds_mode, '不抓') }}
-          ODDS_MODE: ${{ inputs.odds_mode }}
-          ODDS_TEAMS: ${{ inputs.odds_teams }}
-          ODDS_LIMIT: ${{ inputs.odds_limit }}
-          ODDS_MARKETS: ${{ inputs.odds_markets }}
-        run: |
-          pip install -q cryptography==51.0.1
-          python3 odds_fetch.py .odds _site
-      - name: 保存共用賠率（加密）
-        if: ${{ !cancelled() && steps.odds.outputs.changed == 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: .odds
-          key: odds-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.round }}
-
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -120,10 +72,3 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ matrix.round }}
-
-      # 上面先完成發布，再把抓取失敗顯示成紅色叉叉，原因寫在執行頁面的 Summary
-      - name: 檢查基準賠率是否成功
-        if: ${{ !cancelled() && steps.odds.outcome == 'failure' }}
-        run: |
-          echo "::error::基準賠率抓取失敗，原因請看本頁下方的 Summary"
-          exit 1

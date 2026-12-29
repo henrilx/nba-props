@@ -1,0 +1,58 @@
+# 盤手在 odds.html 按「抓取」時由網頁啟動，沒有排程
+# 結果加密後存到 odds-data 分支（只保留最新一份），所有人看同一份
+name: 抓取共用基準賠率
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: 由網頁自動填入。手動執行請留空，只會更新設定，不扣點
+        type: string
+
+permissions:
+  contents: write                         # 只用來更新 odds-data 分支
+
+concurrency:                              # 一次只跑一個，後面的排隊，不會中斷正在抓的
+  group: odds-fetch
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    name: 抓取
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: 取回目前的共用賠率
+        run: |
+          if git fetch -q --depth 1 origin odds-data; then
+            git show FETCH_HEAD:odds.enc > odds.enc
+          else
+            curl -fsS -o odds.enc "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/odds.enc" || rm -f odds.enc
+          fi
+      - name: 抓取並加密
+        id: fetch
+        continue-on-error: true           # 失敗原因也要存進加密檔，讓網頁看得到
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDS_PASSWORD: ${{ secrets.ODDS_PASSWORD }}
+          ODDS_TRIGGER_TOKEN: ${{ secrets.ODDS_TRIGGER_TOKEN }}
+          ODDS_DAILY_LIMIT: ${{ vars.ODDS_DAILY_LIMIT }}
+          ODDS_REQUEST: ${{ inputs.request }}
+        run: |
+          pip install -q cryptography==51.0.1
+          python3 odds_fetch.py odds.enc
+      - name: 存到 odds-data 分支
+        run: |
+          [ -f odds.enc ] || exit 0
+          blob=$(git hash-object -w odds.enc)
+          tree=$(printf '100644 blob %s\todds.enc\n' "$blob" | git mktree)
+          commit=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$tree" -m "共用賠率（加密）")
+          git push -q -f origin "$commit:refs/heads/odds-data" || { sleep 5; git push -q -f origin "$commit:refs/heads/odds-data"; }
+      - name: 檢查抓取是否成功
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "::error::抓取失敗，原因請看本頁下方的 Summary"
+          exit 1

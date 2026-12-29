@@ -504,11 +504,21 @@ def mark_main(rows):
         min(g, key=lambda r: (abs(r["ask"] - 0.5), r["line"]))["main"] = True
 
 
+GAME_HOURS = 36        # odds.html 的比賽清單涵蓋未來幾小時
+
+
 def collect(hours, outdir):
-    now, rows = datetime.now(timezone.utc), []
+    now, rows, games = datetime.now(timezone.utc), [], {}
     for stat, zh in STATS.items():
         ms = fetch_markets(stat)
         got = [x for x in (to_row(m, stat, now, hours) for m in ms) if x]
+        for m in ms:
+            ev, t = (as_list(m.get("events")) or [{}])[0], parse_time(m.get("gameStartTime"))
+            if (ev.get("slug") or "").startswith("nba-") and t and now < t <= now + timedelta(hours=GAME_HOURS):
+                pair = split_title(ev.get("title") or "")
+                if len(pair) == 2:
+                    games[ev["slug"]] = {"away": pair[0][0], "home": pair[1][0],
+                                         "t": t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
         print(f"  {zh}：{len(got)} 條線")
         rows += got
     failed = attach_books(rows)
@@ -519,7 +529,7 @@ def collect(hours, outdir):
     injury = add_injuries(rows, now)
     order = list(STATS)
     rows.sort(key=lambda r: (r["start"], r["slug"], r["player"], order.index(r["stat"]), r["line"]))
-    return rows, failed, injury
+    return rows, failed, injury, sorted(games.values(), key=lambda g: (g["t"], g["away"]))
 
 
 CSV_COLS = [
@@ -565,7 +575,7 @@ def save(path, text, encoding):
         print(f"  {os.path.basename(path)} 正被其他程式開啟（例如 Excel），這次沒有更新", file=sys.stderr)
 
 
-def write_outputs(rows, failed, outdir, refresh, injury=None):
+def write_outputs(rows, failed, outdir, refresh, injury=None, games=()):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([c for c, _ in CSV_COLS])
@@ -595,7 +605,8 @@ def write_outputs(rows, failed, outdir, refresh, injury=None):
     except (OSError, ValueError):
         cached = {}
     meta = {"teams": {en: [zh, f"{abbr} {alias}"] for en, (zh, abbr, alias) in TEAMS.items()},
-            "names": {**cached, **{k: list(v) for k, v in load_names().items()}}, "injury": injury}
+            "names": {**cached, **{k: list(v) for k, v in load_names().items()}}, "injury": injury,
+            "games": list(games)}
     save(os.path.join(outdir, "meta.json"), json.dumps(meta, ensure_ascii=False), "utf-8")
 
 
@@ -719,8 +730,8 @@ def main():
     while True:
         print(datetime.now(TPE).strftime("[%H:%M:%S] 抓取中…"))
         try:
-            rows, failed, injury = collect(a.hours, a.out)
-            write_outputs(rows, failed, a.out, watch or max(0, a.refresh), injury)
+            rows, failed, injury, games = collect(a.hours, a.out)
+            write_outputs(rows, failed, a.out, watch or max(0, a.refresh), injury, games)
             ok = sum(r["quality"] == "有效" for r in rows)
             print(f"  完成：{len(rows)} 條線，有效報價 {ok} 條 → {os.path.abspath(a.out)}")
         except Exception as e:
