@@ -3,3 +3,4 @@ _site/
 __pycache__/
 odds.enc
 names_cache.json
+t/
