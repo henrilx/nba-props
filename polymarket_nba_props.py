@@ -13,18 +13,25 @@ Polymarket NBA 球員盤口抓取：得分 / 籃板 / 助攻 / 三分 / 抄截 /
 
 計算方式（p = 每股價格，贏了拿回 1）
   大的價格 = Yes 最佳賣價；小的價格 = 1 - Yes 最佳買價（兩邊掛單互為鏡像）
-  賠率（歐洲盤）     = 1 / p
+  港賠（不含本金）   = 1 / p - 1
   手續費（每股）     = rate * (p * (1 - p)) ** exponent，rate 由 API 逐盤提供
-  含手續費賠率       = 1 / (p + 手續費)
-  超額率 overround   = 1/大賠率 + 1/小賠率 - 1
-  抽水率 margin      = 1 - 1 / (1/大賠率 + 1/小賠率)
+  含手續費港賠       = 1 / (p + 手續費) - 1
+  超額率 overround   = 大的價格 + 小的價格 - 1
+  抽水率 margin      = 1 - 1 / (大的價格 + 小的價格)
+  ≥                  = 贏「大」所需的最低整數，10.5 → 11
+
+譯名順序：names_zh.csv（可自行修改）→ 維基百科台灣用詞 → 英文原名
 """
 import argparse
 import csv
+import html
 import json
+import math
 import os
+import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,17 +43,39 @@ MIN_STAKE_USD = 10     # 最佳價位任一邊可下金額低於此值（美元�
 LIVE_HOURS = 4         # 開賽後幾小時內仍保留在報表
 STATS = {"points": "得分", "rebounds": "籃板", "assists": "助攻",
          "threes": "三分", "steals": "抄截", "blocks": "蓋帽"}
+TEAMS = {   # 英文隊名: (台灣譯名, 縮寫, 搜尋別名)
+    "Hawks": ("老鷹", "ATL", "亞特蘭大"), "Celtics": ("塞爾提克", "BOS", "波士頓 塞爾蒂克 綠衫軍"),
+    "Nets": ("籃網", "BKN", "布魯克林"), "Hornets": ("黃蜂", "CHA", "夏洛特"),
+    "Bulls": ("公牛", "CHI", "芝加哥"), "Cavaliers": ("騎士", "CLE", "克里夫蘭 Cavs"),
+    "Mavericks": ("獨行俠", "DAL", "達拉斯 小牛 Mavs"), "Nuggets": ("金塊", "DEN", "丹佛"),
+    "Pistons": ("活塞", "DET", "底特律"), "Warriors": ("勇士", "GSW", "金州"),
+    "Rockets": ("火箭", "HOU", "休士頓"), "Pacers": ("溜馬", "IND", "印第安納 步行者"),
+    "Clippers": ("快艇", "LAC", "洛杉磯"), "Lakers": ("湖人", "LAL", "洛杉磯"),
+    "Grizzlies": ("灰熊", "MEM", "曼菲斯"), "Heat": ("熱火", "MIA", "邁阿密"),
+    "Bucks": ("公鹿", "MIL", "密爾瓦基"), "Timberwolves": ("灰狼", "MIN", "明尼蘇達 Wolves"),
+    "Pelicans": ("鵜鶘", "NOP", "紐奧良"), "Knicks": ("尼克", "NYK", "紐約"),
+    "Thunder": ("雷霆", "OKC", "奧克拉荷馬"), "Magic": ("魔術", "ORL", "奧蘭多"),
+    "76ers": ("76人", "PHI", "費城 七六人 Sixers"), "Suns": ("太陽", "PHX", "鳳凰城"),
+    "Trail Blazers": ("拓荒者", "POR", "波特蘭 Blazers"), "Kings": ("國王", "SAC", "沙加緬度"),
+    "Spurs": ("馬刺", "SAS", "聖安東尼奧"), "Raptors": ("暴龍", "TOR", "多倫多 猛龍"),
+    "Jazz": ("爵士", "UTA", "猶他"), "Wizards": ("巫師", "WAS", "華盛頓"),
+}
+WIKI_LIMIT = 400       # 每次執行最多向維基百科查幾位新球員
+WIKI_SECONDS = 200     # 每次執行最多花幾秒查譯名
+WIKI_RETRY_DAYS = 7    # 維基百科沒有中文條目的球員，幾天後再查一次
 # ----------------------------------
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 GAMMA = os.environ.get("PM_GAMMA", "https://gamma-api.polymarket.com")
 CLOB = os.environ.get("PM_CLOB", "https://clob.polymarket.com")
+WIKI = os.environ.get("PM_WIKI", "https://{}.wikipedia.org/w/api.php")
 TPE = timezone(timedelta(hours=8))
 PAGE, BOOK_BATCH, MAX_PAGES = 100, 400, 300
 
 
 def http_json(url, body=None, tries=4):
     data = json.dumps(body).encode() if body is not None else None
-    headers = {"User-Agent": "Mozilla/5.0 (nba-props-report)", "Accept": "application/json"}
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; nba-props-report/1.0; +https://github.com/henrilx/nba-props)", "Accept": "application/json"}
     if data:
         headers["Content-Type"] = "application/json"
     for i in range(tries):
@@ -95,6 +124,142 @@ def parse_time(s):
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
+def name_key(s):
+    """比對用：去重音、標點、大小寫與 Jr./III 等後綴。"""
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    s = re.sub(r"[.'’`]", "", s)
+    words = re.sub(r"[^0-9a-z]+", " ", s).split()
+    while len(words) > 2 and words[-1] in ("jr", "sr", "ii", "iii", "iv", "v"):
+        words.pop()
+    return " ".join(words)
+
+
+def split_title(title):
+    """'Magic vs. Hornets' → [(英文, 中文, 搜尋字串), …]"""
+    out = []
+    for part in re.split(r"\s+(?:vs\.?|@|at)\s+", title, flags=re.I):
+        hit = next((t for t in TEAMS if (" " + name_key(part)).endswith(" " + name_key(t))), None)
+        zh, abbr, alias = TEAMS[hit] if hit else (part, "", "")
+        out.append((hit or part, zh, f"{hit or part} {abbr} {alias}".strip()))
+    return out
+
+
+def load_names():
+    """names_zh.csv：英文,中文,別名"""
+    names, path = {}, os.path.join(HERE, "names_zh.csv")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                en, zh = (row.get("英文") or "").strip(), (row.get("中文") or "").strip()
+                if en and zh:
+                    names[name_key(en)] = (zh, (row.get("別名") or "").strip())
+    return names
+
+
+def load_cache(outdir):
+    """已查過的維基譯名。雲端每次都是全新環境，所以從上一版網站讀回來。"""
+    path = os.path.join(outdir, "names_cache.json")
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        repo = os.environ.get("GITHUB_REPOSITORY")
+        if repo:
+            owner, name = repo.split("/")
+            return http_json(f"https://{owner.lower()}.github.io/{name}/names_cache.json", tries=2)
+    except Exception as e:
+        print(f"  沒有可用的譯名快取（{e}）")
+    return {}
+
+
+def wiki(lang, **q):
+    q.update(format="json", formatversion=2, redirects=1)
+    return http_json(f"{WIKI.format(lang)}?{urllib.parse.urlencode(q)}", tries=3)
+
+
+def wiki_names(players):
+    """英文維基找籃球員條目 → 中文條目 → 台灣用詞的顯示標題。查無中文條目回傳空字串。"""
+    found, todo = {}, {p: p for p in players}       # 查詢標題 → 球員
+    for suffix in ("", " (basketball)"):
+        titles = [p + suffix for p in todo.values()]
+        for i in range(0, len(titles), 50):
+            q = wiki_query(titles[i:i + 50])
+            for page in q.get("pages", []):
+                src = {page["title"]}
+                for k in ("redirects", "normalized"):
+                    src |= {a["from"] for a in q.get(k, []) if a["to"] in src}
+                if "basketball" not in (page.get("description") or "").lower():
+                    continue
+                links = page.get("langlinks") or []
+                for t in src:
+                    player = t[:-len(suffix)] if suffix and t.endswith(suffix) else t
+                    if player in todo:
+                        found[player] = links[0]["title"] if links else ""
+        todo = {p: p for p in players if p not in found}
+    out, end = {p: "" for p in players if not found.get(p)}, time.time() + WIKI_SECONDS
+    for p, title in found.items():
+        if not title:
+            continue
+        if time.time() > end:
+            print("  維基百科查詢時間到，其餘球員下次再查", file=sys.stderr)
+            break
+        try:
+            d = wiki("zh", action="parse", page=title, prop="displaytitle", variant="zh-tw")
+            text = html.unescape(re.sub(r"<[^>]+>", "", d["parse"]["displaytitle"]))
+            out[p] = re.sub(r"\s*[(（].*?[)）]\s*$", "", text).strip()
+        except Exception as e:                      # 只跳過這一位，下次再查
+            print(f"    {p}：查詢失敗（{e}）", file=sys.stderr)
+        time.sleep(0.1)
+    return out
+
+
+def wiki_query(titles):
+    """langlinks 可能分批回傳，合併到同一份結果。"""
+    pages, extra, cont = {}, {}, {}
+    while True:
+        d = wiki("en", action="query", prop="langlinks|description", lllang="zh", lllimit="max",
+                 titles="|".join(titles), **cont)
+        q = d.get("query") or {}
+        for k in ("redirects", "normalized"):
+            extra.setdefault(k, []).extend(a for a in q.get(k, []) if a not in extra.get(k, []))
+        for p in q.get("pages", []):
+            old = pages.setdefault(p["title"], p)
+            for k in ("langlinks", "description"):
+                if p.get(k) and not old.get(k):
+                    old[k] = p[k]
+        cont = d.get("continue")
+        if not cont:
+            return {"pages": list(pages.values()), **extra}
+
+
+def translate(rows, outdir):
+    names, cache = load_names(), load_cache(outdir)
+    today = datetime.now(TPE).strftime("%Y-%m-%d")
+    stale = (datetime.now(TPE) - timedelta(days=WIKI_RETRY_DAYS)).strftime("%Y-%m-%d")
+    players = sorted({r["player"] for r in rows})
+    need = [p for p in players if name_key(p) not in names
+            and (p not in cache or (not cache[p]["zh"] and cache[p]["date"] < stale))][:WIKI_LIMIT]
+    if need:
+        print(f"  向維基百科查 {len(need)} 位球員的譯名")
+        try:
+            for p, zh in wiki_names(need).items():
+                cache[p] = {"zh": zh, "date": today}
+                print(f"    {p} => {zh or '（查無中文條目）'}")
+        except Exception as e:                      # 譯名查不到不影響盤口
+            print(f"  警告：維基百科查詢失敗（{e}），先顯示英文名", file=sys.stderr)
+    save(os.path.join(outdir, "names_cache.json"), json.dumps(cache, ensure_ascii=False, indent=0), "utf-8")
+    for r in rows:
+        zh, alias = names.get(name_key(r["player"])) or ((cache.get(r["player"]) or {}).get("zh", ""), "")
+        r["player_zh"], r["player_alias"] = zh or r["player"], alias
+        teams = split_title(r["game"])
+        r["teams"] = [t[0] for t in teams]
+        r["game_zh"] = " vs ".join(t[1] for t in teams)
+    miss = sorted({r["player"] for r in rows if r["player_zh"] == r["player"]})
+    if miss:
+        print(f"  沒有譯名、顯示英文：{len(miss)} 位（{'、'.join(miss)}）")
+
+
 def fetch_markets(stat):
     out, cursor = [], None
     for _ in range(MAX_PAGES):
@@ -132,7 +297,7 @@ def to_row(m, stat, now, hours):
         "start": start.astimezone(TPE).strftime("%Y-%m-%d %H:%M"),
         "live": start <= now,
         "player": (m.get("question") or "").rsplit(":", 1)[0].strip(),
-        "stat": stat, "stat_zh": STATS[stat], "line": line,
+        "stat": stat, "stat_zh": STATS[stat], "line": line, "need": math.floor(line) + 1,
         "token": str(tokens[idx]),
         # 掛單簿抓不到時的備援；大小單邊缺報價時 API 不給欄位
         "bid": num(m.get("bestBid")), "ask": num(m.get("bestAsk")),
@@ -178,7 +343,7 @@ def price_row(r):
         return None if p is None else p + r["fee_rate"] * (p * (1 - p)) ** r["fee_exp"]
 
     of, uf = with_fee(over), with_fee(under)
-    inv = lambda p: None if p is None else 1 / p
+    inv = lambda p: None if p is None else 1 / p - 1      # 港賠：不含本金
     r["odds_o"], r["odds_u"], r["odds_o_fee"], r["odds_u_fee"] = map(inv, (over, under, of, uf))
     r["stake_o"] = None if over is None or r["ask_size"] is None else over * r["ask_size"]
     r["stake_u"] = None if under is None or r["bid_size"] is None else under * r["bid_size"]
@@ -217,7 +382,7 @@ def mark_main(rows):
         min(good, key=lambda r: (abs(r["fair_o"] - 0.5), r["line"]))["main"] = True
 
 
-def collect(hours):
+def collect(hours, outdir):
     now, rows = datetime.now(timezone.utc), []
     for stat, zh in STATS.items():
         ms = fetch_markets(stat)
@@ -228,16 +393,17 @@ def collect(hours):
     for r in rows:
         price_row(r)
     mark_main(rows)
+    translate(rows, outdir)
     order = list(STATS)
     rows.sort(key=lambda r: (r["start"], r["slug"], r["player"], order.index(r["stat"]), r["line"]))
     return rows, failed
 
 
 CSV_COLS = [
-    ("開賽(台灣)", "start"), ("狀態", "live"), ("場次", "game"), ("球員", "player"),
-    ("項目", "stat_zh"), ("線", "line"), ("主線", "main"),
-    ("大賠率", "odds_o"), ("小賠率", "odds_u"), ("抽水率%", "margin"), ("超額率%", "overround"),
-    ("大賠率(含手續費)", "odds_o_fee"), ("小賠率(含手續費)", "odds_u_fee"),
+    ("開賽(台灣)", "start"), ("狀態", "live"), ("場次", "game_zh"), ("球員", "player_zh"), ("球員英文", "player"),
+    ("項目", "stat_zh"), ("≥", "need"), ("主線", "main"),
+    ("大港賠", "odds_o"), ("小港賠", "odds_u"), ("抽水率%", "margin"), ("超額率%", "overround"),
+    ("大港賠(含手續費)", "odds_o_fee"), ("小港賠(含手續費)", "odds_u_fee"),
     ("抽水率%(含手續費)", "margin_fee"), ("超額率%(含手續費)", "overround_fee"),
     ("去水機率%(大)", "fair_o"), ("Yes買價", "bid"), ("Yes賣價", "ask"), ("價差", "spread"),
     ("大可下(USD)", "stake_o"), ("小可下(USD)", "stake_u"), ("成交量", "volume"),
@@ -282,14 +448,18 @@ def write_outputs(rows, failed, outdir, refresh):
     w.writerows([[csv_cell(r, k) for _, k in CSV_COLS] for r in rows])
     save(os.path.join(outdir, "polymarket_nba_props.csv"), buf.getvalue(), "utf-8-sig")
 
-    keep = ("start live game slug player stat_zh line main odds_o odds_u odds_o_fee odds_u_fee margin "
-            "margin_fee fair_o spread stake_o stake_u volume quality").split()
+    keep = ("start live game_zh teams slug player player_zh stat_zh need main odds_o odds_o_fee margin "
+            "margin_fee fair_o spread stake_o volume quality").split()
+    teams = {en: {"zh": zh, "q": f"{en} {abbr} {alias}"} for en, (zh, abbr, alias) in TEAMS.items()}
+    teams.update({t[0]: {"zh": t[1], "q": t[2]} for r in rows for t in split_title(r["game"])})
+    players = {r["player"]: {"zh": r["player_zh"], "q": f"{r['player']} {r['player_alias']}".strip()} for r in rows}
     data = {
         "rows": [{k: (round(r[k], 5) if isinstance(r[k], float) else r[k]) for k in keep} for r in rows],
         "updated": datetime.now(TPE).strftime("%Y-%m-%d %H:%M:%S"),
         "ts": int(time.time() * 1000), "refresh": refresh, "failed": failed,
         "fee_unknown": sum(r["fee_unknown"] for r in rows),
         "max_spread": MAX_SPREAD, "min_stake": MIN_STAKE_USD, "stats": list(STATS.values()),
+        "teams": teams, "players": players,
     }
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     save(os.path.join(outdir, "polymarket_nba_props.html"), HTML.replace("__DATA__", blob), "utf-8")
@@ -323,34 +493,55 @@ tr.low td.odds{font-weight:400;color:var(--mute)}
 .q{font-size:12.5px;color:var(--warn)}.q.ok{color:var(--acc);font-weight:600}
 .live{color:var(--warn);font-size:12px;margin-left:6px}
 a{color:var(--acc)}
+.en{display:block;color:var(--mute);font-size:12px;line-height:1.3}
+.hint{margin:0 0 10px;color:var(--warn)}
+input[type=search]{width:210px}
 .empty{padding:40px;text-align:center;color:var(--mute)}
 details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 </style></head><body><main>
 <h1>Polymarket NBA 球員盤口</h1>
 <p class="sub" id="sub"></p><p class="alert" id="alert" hidden></p>
 <div class="bar">
+ <input type="search" id="team" list="teamL" placeholder="篩選球隊，例如 湖人" aria-label="篩選球隊" autocomplete="off"><datalist id="teamL"></datalist>
+ <input type="search" id="player" list="playerL" placeholder="篩選球員，中英文皆可" aria-label="篩選球員" autocomplete="off"><datalist id="playerL"></datalist>
  <select id="game" aria-label="場次"></select><select id="stat" aria-label="項目"></select>
  <select id="when" aria-label="狀態"><option value="">賽前＋已開賽</option><option value="pre">只看賽前</option><option value="live">只看已開賽</option></select>
- <input type="search" id="name" placeholder="搜尋球員" aria-label="搜尋球員">
- <select id="fmt" aria-label="賠率格式"><option value="eu">歐洲盤</option><option value="hk">香港盤</option></select>
  <label><input type="checkbox" id="fee">賠率含手續費</label>
  <label><input type="checkbox" id="ok">只看有效報價</label>
  <label><input type="checkbox" id="main">只看主線</label>
  <a href="polymarket_nba_props.csv" download>下載 CSV</a>
 </div>
-<div class="wrap"><table><thead><tr><th>開賽（台灣）</th><th>場次</th><th>球員</th><th>項目</th><th class="n">線</th>
-<th class="n">大</th><th class="n">小</th><th class="n">抽水率</th><th class="n">抽水率<br>含手續費</th><th class="n">去水機率<br>（大）</th>
-<th class="n">價差</th><th class="n">可下金額 USD<br>大 / 小</th><th class="n">成交量</th><th>報價品質</th></tr></thead><tbody id="tb"></tbody></table>
+<p class="hint" id="hint" hidden></p>
+<div class="wrap"><table><thead><tr><th>開賽（台灣）</th><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th>
+<th class="n">港賠</th><th class="n">抽水率</th><th class="n">抽水率<br>含手續費</th><th class="n">去水機率<br>（大）</th>
+<th class="n">價差</th><th class="n">可下金額<br>USD</th><th class="n">成交量</th><th>報價品質</th></tr></thead><tbody id="tb"></tbody></table>
 <div class="empty" id="empty" hidden>沒有符合條件的盤口</div></div>
 <details><summary>計算方式與欄位說明</summary>
-<p>賠率取自掛單簿最佳價位：大 = 1 ÷ Yes 賣價，小 = 1 ÷（1 − Yes 買價）。抽水率 = 1 − 1 ÷（1/大 + 1/小）。Polymarket 是撮合交易所，沒有莊家，這裡的抽水率來自買賣價差；「含手續費」再加上吃單方手續費。</p>
+<p>「≥」是達標所需的最低整數，例如原始球頭 10.5 顯示為 11。港賠不含本金 = 1 ÷ Yes 賣價 − 1，只列大分；抽水率仍用大小兩邊的價格計算。Polymarket 是撮合交易所，沒有莊家，這裡的抽水率來自買賣價差；「含手續費」再加上吃單方手續費。</p>
 <p id="rule"></p><p>底色列為主線：同球員同項目中最接近五五波的線。</p>
 <p>結算規則與一般莊家不同：球員未上場判 No（小贏），不是退款；延長賽計入。出賽成疑的球員，大的賠率會因此偏高。</p></details>
 </main><script>
-const D=__DATA__,$=i=>document.getElementById(i),ids=['game','stat','when','name','fmt','fee','ok','main'],KEY='pm-nba-props';
+const D=__DATA__,$=i=>document.getElementById(i),ids=['team','player','game','stat','when','fee','ok','main'],KEY='pm-nba-props-2';
 const add=(s,v,t)=>s.add(new Option(t,v));
-add($('game'),'','全部場次');[...new Map(D.rows.map(r=>[r.slug,r])).values()].forEach(r=>add($('game'),r.slug,r.start.slice(5)+' '+r.game));
+add($('game'),'','全部場次');[...new Map(D.rows.map(r=>[r.slug,r])).values()].forEach(r=>add($('game'),r.slug,r.start.slice(5)+' '+r.game_zh));
 add($('stat'),'','全部項目');D.stats.forEach(s=>add($('stat'),s,s));
+const playing=new Set(D.rows.flatMap(r=>r.teams));
+for(const [k,o] of [['teamL',D.teams],['playerL',D.players]])Object.entries(o).filter(([en])=>k!=='teamL'||playing.has(en)).sort((a,b)=>a[1].zh.localeCompare(b[1].zh,'zh-Hant')).forEach(([en,x])=>$(k).append(new Option(en,x.zh)));
+// 模糊比對：先找「包含」，全部沒有才找最接近的（錯字、同音異譯、縮寫）
+const nrm=t=>t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^0-9a-z\u3400-\u9fff]/g,'');
+function near(w,t){let a=new Array(t.length+1).fill(0);for(let i=1;i<=w.length;i++){const b=[i];for(let j=1;j<=t.length;j++)b[j]=Math.min(a[j]+1,b[j-1]+1,a[j-1]+(w[i-1]!==t[j-1]));a=b}return Math.min(...a)}
+function match(text,dict){
+ if(!nrm(text))return null;
+ const keys=Object.keys(dict),hit=new Set(),guess=[],none=[];
+ const F=keys.map(k=>{const s=[dict[k].zh,...dict[k].q.split(/\s+/)];const en=k.split(/[\s-]+/);return [...s.map(nrm),nrm(dict[k].zh),nrm(k),en.map(x=>nrm(x)[0]||'').join('')].filter(Boolean)});
+ for(const part of text.split(/[,，、;；]/)){
+  const ws=part.trim().split(/\s+/).map(nrm).filter(Boolean);if(!ws.length)continue;
+  let got=keys.filter((k,i)=>ws.every(w=>F[i].some(f=>f.includes(w))));
+  if(!got.length){
+   const sc=keys.map((k,i)=>ws.reduce((n,w)=>{const cjk=/[\u3400-\u9fff]/.test(w),lim=w.length<3?+(cjk&&w.length===2&&dict===D.teams):cjk?Math.floor(w.length/2):Math.ceil(w.length/4);const d=Math.min(...F[i].filter(f=>f.length>=w.length-1).map(f=>near(w,f)));return d<=lim?n+d:Infinity},0)),best=Math.min(...sc);
+   if(best<Infinity){got=keys.filter((k,i)=>sc[i]===best);guess.push(`「${part.trim()}」→ ${got.slice(0,5).map(k=>dict[k].zh).join('、')}${got.length>5?` 等 ${got.length} 個`:''}`)}else none.push(`「${part.trim()}」`)}
+  got.forEach(k=>hit.add(k))}
+ return {hit,guess,none}}
 $('rule').textContent=`有效 = 價差 ≤ ${D.max_spread} 且兩邊最佳價位可下金額都 ≥ $${D.min_stake}；單邊 = 只有一邊有價，算不出抽水率。`;
 const al=[];const age=Math.max(0,Math.round((Date.now()-D.ts)/6e4));if(D.refresh&&Date.now()-D.ts>D.refresh*3000)al.push(`資料已 ${age} 分鐘沒有更新，請勿當作即時報價`);if(D.failed)al.push(`${D.failed} 條線讀不到掛單簿，改用清單報價，沒有掛單量`);if(D.fee_unknown)al.push(`${D.fee_unknown} 條線缺手續費率，含手續費數字偏低`);
 if(al.length){$('alert').hidden=false;$('alert').textContent=al.join('；')}
@@ -361,14 +552,16 @@ function td(tr,t,c){const e=tr.insertCell();e.textContent=t;if(c)e.className=c;r
 function draw(){
  const v={};ids.forEach(i=>v[i]=$(i).type==='checkbox'?$(i).checked:$(i).value);
  try{sessionStorage.setItem(KEY,JSON.stringify(v))}catch(e){}
- const q=v.name.trim().toLowerCase(),R=D.rows.filter(r=>(!v.game||r.slug===v.game)&&(!v.stat||r.stat_zh===v.stat)&&(!v.when||r.live===(v.when==='live'))&&(!q||r.player.toLowerCase().includes(q))&&(!v.ok||r.quality==='有效')&&(!v.main||r.main));
- const o=x=>x==null?'—':(v.fmt==='hk'?x-1:x).toFixed(3),b=document.createElement('tbody');b.id='tb';
+ const T=match(v.team,D.teams),P=match(v.player,D.players),idle=T?[...T.hit].filter(t=>!playing.has(t)).map(t=>D.teams[t].zh):[],g=[T,P].flatMap(x=>x?x.guess:[]),n=[T,P].flatMap(x=>x?x.none:[]);
+ $('hint').textContent=[g.length?'沒有完全符合，顯示最接近的：'+g.join('；'):'',n.length?'找不到 '+n.join('、'):'',idle.length?idle.slice(0,5).join('、')+' 目前沒有盤口':''].filter(Boolean).join('　');$('hint').hidden=!$('hint').textContent;
+ const R=D.rows.filter(r=>(!T||r.teams.some(t=>T.hit.has(t)))&&(!P||P.hit.has(r.player))&&(!v.game||r.slug===v.game)&&(!v.stat||r.stat_zh===v.stat)&&(!v.when||r.live===(v.when==='live'))&&(!v.ok||r.quality==='有效')&&(!v.main||r.main));
+ const o=x=>x==null?'—':x.toFixed(3),b=document.createElement('tbody');b.id='tb';
  R.forEach(r=>{const t=b.insertRow();t.className=(r.main?'main ':'')+(r.quality==='有效'?'':'low');
   const s=td(t,r.start.slice(5));if(r.live){const x=document.createElement('span');x.className='live';x.textContent='已開賽';s.append(x)}
-  td(t,r.game);td(t,r.player);td(t,r.stat_zh);td(t,f(r.line,1),'n');
-  td(t,o(v.fee?r.odds_o_fee:r.odds_o),'n odds');td(t,o(v.fee?r.odds_u_fee:r.odds_u),'n odds');
+  td(t,r.game_zh);const y=td(t,r.player_zh);if(r.player_zh!==r.player){const x=document.createElement('span');x.className='en';x.textContent=r.player;y.append(x)}td(t,r.stat_zh);td(t,r.need,'n');
+  td(t,o(v.fee?r.odds_o_fee:r.odds_o),'n odds');
   td(t,p(r.margin),'n');td(t,p(r.margin_fee),'n');td(t,r.fair_o==null?'—':(r.fair_o*100).toFixed(1)+'%','n');td(t,f(r.spread,3),'n');
-  td(t,f(r.stake_o,0)+' / '+f(r.stake_u,0),'n');td(t,f(r.volume,0),'n');td(t,r.quality,r.quality==='有效'?'q ok':'q')});
+  td(t,f(r.stake_o,0),'n');td(t,f(r.volume,0),'n');td(t,r.quality,r.quality==='有效'?'q ok':'q')});
  $('tb').replaceWith(b);$('empty').hidden=R.length>0;
  $('sub').textContent=`更新時間 ${D.updated}（台灣，${age} 分鐘前）・顯示 ${R.length} / ${D.rows.length} 條線・有效報價 ${D.rows.filter(r=>r.quality==='有效').length} 條`+(D.refresh?`・頁面每 ${D.refresh<60?D.refresh+' 秒':Math.round(D.refresh/60)+' 分鐘'}重新載入`:'');
 }
@@ -389,7 +582,7 @@ def main():
     while True:
         print(datetime.now(TPE).strftime("[%H:%M:%S] 抓取中…"))
         try:
-            rows, failed = collect(a.hours)
+            rows, failed = collect(a.hours, a.out)
             write_outputs(rows, failed, a.out, watch or max(0, a.refresh))
             ok = sum(r["quality"] == "有效" for r in rows)
             print(f"  完成：{len(rows)} 條線，有效報價 {ok} 條 → {os.path.abspath(a.out)}")
