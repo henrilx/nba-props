@@ -112,7 +112,7 @@ const ALL=MK.flatMap(g=>g[1]),ST=Object.fromEntries(ALL.map(m=>[m[0],m[1]])),SIX
 const FIELD={first_basket:1,first_team_basket:2,method_of_first_basket:1};   // 名單全開時，機率總和應為 1（兩隊各一位則為 2）
 const get=(k,d)=>{try{const v=localStorage.getItem(LS+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const put=(k,v)=>{try{localStorage.setItem(LS+k,JSON.stringify(v));return true}catch(e){return false}};
-let META={teams:{},names:{},injury:null},games=get('games',[]),data={},pick=new Set(get('pick',[])),b365=get('b365',{}),R=[],shared=false,pass=get('pass','');
+let META={teams:{},names:{},injury:null},games=get('games',[]),data={},pick=new Set(get('pick',[])),b365=get('b365',{}),R=[],shared=false,nodata=false,pass=get('pass','');const NONE='雲端還沒有共用賠率，所以還不能開啟，跟密碼無關。請主管先到 GitHub 抓取一次，約 2 分鐘後再按「開啟」。';
 
 /* ---------- 計算 ---------- */
 const L=p=>Math.log(p/(1-p)),E=x=>1/(1+Math.exp(-x));
@@ -266,7 +266,7 @@ function draw(){
   td(t,when(r.at).slice(-5),'n q');td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(Math.min(r.lo,floor2(r.hi)))}～${f(floor2(r.hi))}（${r.books} 家）`,'n');
   const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
   i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
- $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':shared&&!$('lock').hidden?'請先輸入共用密碼':'還沒有資料';
+ $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':shared&&nodata?'還沒有共用賠率':shared&&!$('lock').hidden?'請先輸入共用密碼':'還沒有資料';
  $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary()}
 /* ---------- 啟動 ---------- */
 for(const [name,list] of MK){const g=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');g.className='grp';h.textContent=name;m.className='mk';
@@ -285,7 +285,7 @@ $('margin').oninput=()=>{const v=$('margin').value.trim();put('margin',v===''?nu
 $('fs').addEventListener('input',()=>put('fs',$('fs').value));
 /* ---------- 共用模式：雲端抓一次、加密，盤手用共用密碼看，不需要金鑰也不花點數 ---------- */
 function mode(m){shared=m==='shared';document.body.className='is-'+m;const a=document.createElement('a');a.href=shared?'#self':'#';a.textContent=shared?'用自己的金鑰抓取':'看共用賠率';$('sw').replaceChildren('・',a)}
-const warn=t=>{$('shmsg').hidden=!t;$('shmsg').textContent=t||''};let blob=null,seen='',kc=null;
+const warn=t=>{$('shmsg').hidden=!t;$('shmsg').textContent=t||''};let seen='',kc=null;
 async function pull(){const r=await fetch('odds.enc?t='+Date.now(),{cache:'no-store'});if(r.status===404)return null;if(!r.ok)throw Error('讀取失敗（'+r.status+'）');return new Uint8Array(await r.arrayBuffer())}
 async function unlock(b,pw){const salt=b.slice(0,16),id=pw+'|'+salt.join();
  if(kc?.id!==id){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
@@ -293,7 +293,7 @@ async function unlock(b,pw){const salt=b.slice(0,16),id=pw+'|'+salt.join();
  let raw;try{raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},kc.key,b.slice(28))}catch(e){throw Error('密碼不正確，或已經更換')}
  return JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
 async function show(pw,quiet){
- try{const b=await pull();if(!b){warn('還沒有共用賠率，請主管先抓取一次');return false}
+ try{const b=await pull();if(!b){nodata=true;warn(NONE+(quiet?'':'（'+when(new Date().toISOString()).slice(-5)+' 已檢查）'));draw();return false}nodata=false;
   const v=await unlock(b,pw);$('lock').hidden=true;$('opened').hidden=false;warn('');
   const ts=Object.values(v.data).map(d=>d.at).sort(),n=ts.length,last=ts[n-1],min=last?Math.round((Date.now()-Date.parse(last))/6e4):0;
   $('shinfo').textContent=n?`共 ${n} 場・最近一次抓取 ${when(last)}（${min<60?min+' 分鐘':(min/60).toFixed(1)+' 小時'}前）`:'目前沒有尚未結束的比賽';
@@ -305,7 +305,7 @@ $('forget').onclick=()=>{try{localStorage.removeItem(LS+'pass')}catch(e){}locati
 onhashchange=()=>location.reload();
 (async()=>{let first=null;if(location.hash!=='#self')try{first=await pull()}catch(e){}
  if(location.hash==='#self'||(!first&&!pass&&get('key',''))){mode('self');data=await restore();drawGames();build();return}
- mode('shared');build();if(!first)warn('還沒有共用賠率，請主管先抓取一次');if(pass)await show(pass);setInterval(()=>{if(pass&&!$('opened').hidden)show(pass,true)},3e5)})();
+ mode('shared');build();if(!first){nodata=true;warn(NONE);draw()}if(pass)await show(pass);setInterval(()=>{if(pass&&!$('opened').hidden)show(pass,true)},3e5)})();
 drawGames();
 fetch('meta.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{META=m;drawGames();build()}).catch(()=>{});
 </script></body></html>
