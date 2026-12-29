@@ -3,12 +3,11 @@
 共用基準賠率：手動觸發時向 The Odds API 抓一次，加密後放上網站給盤手看。
 由 .github/workflows/update.yml 執行；沒有手動觸發抓取時只會沿用上次的加密檔，不花點數。
 
-需要三個 GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）、ODDS_MARGIN（抽水率，例如 8）
-執行紀錄是公開的，所以這支程式不會印出賠率、抽水率、金鑰或密碼。
+需要兩個 GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）。抽水率由盤手在網頁上輸入。
+執行紀錄是公開的，所以這支程式不會印出賠率、金鑰或密碼。
 """
 import gzip
 import json
-import math
 import os
 import re
 import sys
@@ -193,20 +192,13 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     key, password = os.environ.get("ODDS_API_KEY", "").strip(), os.environ.get("ODDS_PASSWORD", "").strip()
     want = os.environ.get("ODDS_FETCH") == "true"
-    missing = [n for n in ("ODDS_API_KEY", "ODDS_PASSWORD", "ODDS_MARGIN") if not os.environ.get(n, "").strip()]
+    missing = [n for n in ("ODDS_API_KEY", "ODDS_PASSWORD") if not os.environ.get(n, "").strip()]
     if missing:
         if want:
             raise Stop("尚未設定 GitHub Secrets：" + "、".join(missing))
         return print("共用基準賠率尚未設定，略過")
     if len(password) < MIN_PASSWORD:
         raise Stop(f"ODDS_PASSWORD 至少要 {MIN_PASSWORD} 個字")
-    try:
-        margin = float(os.environ["ODDS_MARGIN"].strip().rstrip("%"))
-    except ValueError:
-        margin = math.nan
-    if not 0 <= margin <= 40:
-        raise Stop("ODDS_MARGIN 要填 0 到 40 的數字，例如 8")
-
     old = None
     if os.path.exists(ENC):
         with open(ENC, "rb") as f:
@@ -229,10 +221,10 @@ def main():
             state["run"] = run
     cut = (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     data = {k: v for k, v in data.items() if v["g"]["t"] > cut}
-    if fetched or (old and (old["margin"] != margin or old["data"].keys() != data.keys())):
+    if fetched or (old and old["data"].keys() != data.keys()):
         at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with open(ENC, "wb") as f:
-            f.write(encrypt({"v": 1, "at": at, "margin": margin, "data": data}, password))
+            f.write(encrypt({"v": 1, "at": at, "data": data}, password))
         with open(STATE, "w", encoding="utf-8") as f:
             json.dump(state, f)
         if os.environ.get("GITHUB_OUTPUT"):

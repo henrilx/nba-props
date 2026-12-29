@@ -74,7 +74,6 @@ jobs:
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDS_PASSWORD: ${{ secrets.ODDS_PASSWORD }}
-          ODDS_MARGIN: ${{ secrets.ODDS_MARGIN }}
           ODDS_FETCH: ${{ github.event_name == 'workflow_dispatch' && matrix.round == 1 && !startsWith(inputs.odds_mode, '不抓') }}
           ODDS_MODE: ${{ inputs.odds_mode }}
           ODDS_TEAMS: ${{ inputs.odds_teams }}
