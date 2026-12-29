@@ -20,7 +20,7 @@ Polymarket NBA 球員盤口抓取：得分 / 籃板 / 助攻 / 三分 / 抄截 /
   抽水率 margin      = 1 - 1 / (大的價格 + 小的價格)
   ≥                  = 贏「大」所需的最低整數，10.5 → 11
 
-譯名順序：names_zh.csv（可自行修改）→ 維基百科台灣用詞 → 英文原名
+譯名順序：names_zh.csv（可自行修改）→ 維基百科台灣用詞（球員條目，其次選秀頁）→ 英文原名
 """
 import argparse
 import csv
@@ -214,6 +214,37 @@ def wiki_names(players):
     return out
 
 
+def draft_names(players):
+    """沒有中文條目的球員：用選秀頁的順位把英文名和中文名對起來。"""
+    def picks(lang, title):
+        d = wiki(lang, action="parse", page=title, prop="text", variant="zh-tw")
+        out = {}
+        for tr in re.findall(r"<tr.*?</tr>", d["parse"]["text"], flags=re.S):
+            tr = re.sub(r"<(sup|style)\b.*?</\1>", "", tr, flags=re.S)
+            cells = [html.unescape(re.sub(r"<[^>]+>", "", c)).strip()
+                     for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, flags=re.S)]
+            if len(cells) > 3 and cells[0] in ("1", "2") and cells[1].isdigit():
+                name = re.sub(r"\s*[(（].*$", "", cells[2], flags=re.S)
+                out.setdefault(int(cells[1]), name.strip(" *#^+~†‡§\n"))
+        return out
+
+    want, found = {name_key(p): p for p in players}, {}
+    year = datetime.now(TPE).year
+    for y in range(year, year - 10, -1):
+        if len(found) == len(want):
+            break
+        try:
+            en, zh = picks("en", f"{y} NBA draft"), picks("zh", f"{y}年NBA選秀")
+        except Exception as e:
+            print(f"    {y} 年選秀頁讀取失敗（{e}）", file=sys.stderr)
+            continue
+        for n, name in en.items():
+            p, z = want.get(name_key(name)), zh.get(n, "")
+            if p and p not in found and re.search(r"[\u3400-\u9fff]", z):
+                found[p] = z if "-" in p else z.replace("-", "·")
+    return found
+
+
 def wiki_query(titles):
     """langlinks 可能分批回傳，合併到同一份結果。"""
     pages, extra, cont = {}, {}, {}
@@ -239,12 +270,14 @@ def translate(rows, outdir):
     stale = (datetime.now(TPE) - timedelta(days=WIKI_RETRY_DAYS)).strftime("%Y-%m-%d")
     players = sorted({r["player"] for r in rows})
     need = [p for p in players if name_key(p) not in names
-            and (p not in cache or (not cache[p]["zh"] and cache[p]["date"] < stale))][:WIKI_LIMIT]
+            and (p not in cache or (not cache[p]["zh"] and (cache[p]["date"] < stale or cache[p].get("v") != 2)))][:WIKI_LIMIT]
     if need:
         print(f"  向維基百科查 {len(need)} 位球員的譯名")
         try:
-            for p, zh in wiki_names(need).items():
-                cache[p] = {"zh": zh, "date": today}
+            got = wiki_names(need)
+            got.update(draft_names([p for p, zh in got.items() if not zh]))
+            for p, zh in got.items():
+                cache[p] = {"zh": zh, "date": today, "v": 2}
                 print(f"    {p} => {zh or '（查無中文條目）'}")
         except Exception as e:                      # 譯名查不到不影響盤口
             print(f"  警告：維基百科查詢失敗（{e}），先顯示英文名", file=sys.stderr)
