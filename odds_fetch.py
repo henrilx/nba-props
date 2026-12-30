@@ -9,7 +9,7 @@
 
 GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）、
                 ODDS_TRIGGER_TOKEN（只有 Actions 權限的 GitHub 權杖，讓網頁能啟動抓取）
-GitHub Variables（選填）：ODDS_DAILY_LIMIT（每天最多花幾點，預設 150）
+GitHub Variables（選填）：ODDS_DAILY_LIMIT（每天最多花幾點，不設定就沒有每日上限）
 執行紀錄是公開的，所以這支程式不會印出賠率、金鑰、密碼或權杖。
 """
 import base64
@@ -99,13 +99,62 @@ def fav_request(text):
         return None
 
 
-def update_fav(box, blob, password):
-    """合併網頁送來的熱門名單變更：{"t": {隊伍: 是否熱門}, "p": {球員: 是否熱門}}，用共用密碼加密。"""
+def unseal(blob, password):
+    """網頁用共用密碼加密後送來的設定。執行紀錄是公開的，所以內容不能用明文傳。"""
     try:
         raw = base64.b64decode(blob, validate=True)
         q = decrypt(raw, password) if len(raw) > 44 else None
-        if q is None:
-            raise Stop("共用密碼已更換，請重新登入後再同步")
+    except (ValueError, OSError, EOFError):
+        raise Stop("網頁送來的內容格式不對，請重新整理網頁再試")
+    if q is None:
+        raise Stop("共用密碼已更換，請重新登入後再試")
+    return q
+
+
+def open_hist(folder, name, password, empty):
+    """打開歷史檔，回傳 (路徑, 內容)。換過共用密碼時舊檔打不開，保留舊檔，另開一個新檔。"""
+    n = 1
+    while True:
+        path = os.path.join(folder, name + (f"-{n}" if n > 1 else "") + ".enc")
+        if not os.path.exists(path):
+            return path, empty
+        with open(path, "rb") as f:
+            old = decrypt(f.read(), password)
+        if old is not None:
+            return path, old
+        n += 1
+
+
+def margin_request(text):
+    """網頁送來的 {"rid": 編號, "mg": 加密後的抽水設定}；不是這種要求時回傳 None"""
+    try:
+        q = json.loads(text)
+        return (str(q.get("rid", ""))[:40], str(q["mg"])) if isinstance(q, dict) and "mg" in q else None
+    except ValueError:
+        return None
+
+
+def update_margin(box, blob, folder, password):
+    """改所有人共用的抽水率和抽水模式，並把這次調整加進歷史檔（只增不改）。"""
+    q = unseal(blob, password)
+    m, vm = (q.get("m"), q.get("vm")) if isinstance(q, dict) else (None, None)
+    if isinstance(m, bool) or not isinstance(m, (int, float)) or not 0 <= m <= 40 or vm not in ("prop", "avg"):
+        raise Stop("抽水率要在 0 到 40 之間，沒有更新")
+    if not folder:
+        raise Stop("沒有歷史檔資料夾")
+    mg = {"m": round(m, 2), "vm": vm, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    path, log = open_hist(folder, "settings", password, {"v": 1, "log": []})
+    log["log"].append(mg)
+    with open(path, "wb") as f:
+        f.write(encrypt(log, password))
+    box["mg"] = mg
+    return f"抽水率已改為 {mg['m']:g}%・{'比例' if vm == 'prop' else '平均'}，其他人約 1 分鐘內更新"
+
+
+def update_fav(box, blob, password):
+    """合併網頁送來的熱門名單變更：{"t": {隊伍: 是否熱門}, "p": {球員: 是否熱門}}，用共用密碼加密。"""
+    try:
+        q = unseal(blob, password)
         change = {k: {str(n): bool(on) for n, on in dict(q[k]).items()} for k in "tp"}
     except (ValueError, KeyError, TypeError, OSError, EOFError):
         raise Stop("網頁送來的內容格式不對，請重新整理網頁再試")
@@ -258,11 +307,12 @@ def fetch(box, key, want, markets, limit):
             games.append(e)
     if not games:
         raise Stop("找不到選取的比賽，可能已經開賽，沒有扣點")
-    rest = limit - box["usage"]["used"]
-    room = max(0, min(rest, rest if left is None else left)) // len(markets)
+    rest = None if limit is None else max(0, limit - box["usage"]["used"])
+    can = [x for x in (rest, left) if x is not None]
+    room = max(0, min(can)) // len(markets) if can else len(games)
     skipped, games = games[room:], games[:room]
     if not games:
-        raise Stop(f"點數不夠：一場最多要 {len(markets)} 點，今天還能用 {max(0, rest)} 點，本月剩 {left} 點，沒有抓取")
+        raise Stop(f"點數不夠：一場最多要 {len(markets)} 點，" + (f"今天還能用 {rest} 點，" if rest is not None else "") + f"本月剩 {left} 點，沒有抓取")
     done, cost, errors = [], 0, []
     at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")      # 同一次抓取用同一個時間，歷史版本才好對照
     for e in games:
@@ -289,7 +339,7 @@ def fetch(box, key, want, markets, limit):
     box["usage"]["used"] += cost
     if not done:
         raise Stop("；".join(errors))
-    text = f"已抓 {len(done)} 場，共用了 {cost} 點" + (f"；另有 {len(skipped)} 場因點數上限沒有抓" if skipped else "")
+    text = f"已抓 {len(done)} 場，共用了 {cost} 點" + (f"；另有 {len(skipped)} 場因點數不夠沒有抓" if skipped else "")
     return "\n".join([text, *done, *errors])           # 第一行是總結，之後一場一行
 
 
@@ -299,17 +349,7 @@ def archive(box, folder, password):
     for gid, d in box["data"].items():
         days.setdefault(when(d["g"]["t"]).astimezone(P.TPE).strftime("%Y-%m-%d"), {})[gid] = d
     for day, games in days.items():
-        n = 1
-        while True:                      # 換過共用密碼時舊檔打不開，保留舊檔，另開一個新檔
-            path = os.path.join(folder, day + (f"-{n}" if n > 1 else "") + ".enc")
-            if not os.path.exists(path):
-                old = {"v": 1, "games": {}}
-                break
-            with open(path, "rb") as f:
-                old = decrypt(f.read(), password)
-            if old is not None:
-                break
-            n += 1
+        path, old = open_hist(folder, day, password, {"v": 1, "games": {}})
         changed = False
         for gid, d in games.items():
             rec, by_time = old["games"].setdefault(gid, {"g": d["g"], "s": []}), {}
@@ -340,7 +380,7 @@ def main():
     if len(password) < MIN_PASSWORD:
         raise Stop(f"ODDS_PASSWORD 至少要 {MIN_PASSWORD} 個字")
     try:
-        limit = int(os.environ.get("ODDS_DAILY_LIMIT") or 150)
+        limit = int(os.environ.get("ODDS_DAILY_LIMIT") or 0) or None        # None = 沒有每日上限
     except ValueError:
         raise Stop("ODDS_DAILY_LIMIT 要填整數")
     old = None
@@ -350,13 +390,16 @@ def main():
         if old is None:
             say("⚠️ 共用密碼已更換，舊資料無法沿用，請重新抓取")
     old = old or {}
-    box = {k: old.get(k, d) for k, d in (("data", {}), ("usage", {}), ("left", None), ("result", None), ("fav", {}))}
+    box = {k: old.get(k, d) for k, d in (("data", {}), ("usage", {}), ("left", None), ("result", None), ("fav", {}), ("mg", None))}
     text, problem = os.environ.get("ODDS_REQUEST", "").strip(), None
     if text:
-        rid, q, res = "", None, None
+        rid, q, res, mg = "", None, None, None
         try:
-            q, res = fav_request(text), result_request(text)
-            if res:
+            q, res, mg = fav_request(text), result_request(text), margin_request(text)
+            if mg:
+                rid = mg[0]
+                msg = update_margin(box, mg[1], HIST, password)
+            elif res:
                 rid = res[0]
                 if not HIST:
                     raise Stop("沒有歷史檔資料夾")
@@ -371,7 +414,7 @@ def main():
             problem, msg = e, str(e)
         box["result"] = {"rid": rid, "ok": problem is None, "text": msg}
         if not problem:
-            say(f"✅ {msg}" if res else "✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg.splitlines()[0]}，本月剩 {box['left']} 點")
+            say("✅ 抽水率已更新，沒有扣點" if mg else f"✅ {msg}" if res else "✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg.splitlines()[0]}，本月剩 {box['left']} 點")
     else:
         say("沒有收到抓取要求，只更新設定，沒有扣點")
     if HIST:
