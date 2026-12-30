@@ -100,8 +100,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <span class="combo"><input type="text" id="q" placeholder="全部球隊與球員" aria-label="篩選球隊或球員" role="combobox" aria-expanded="false" aria-controls="ql" autocomplete="off" spellcheck="false"><button id="qx" aria-label="清除篩選" hidden>✕</button><div id="ql" role="listbox" hidden></div></span>
  <button id="pfbtn" aria-expanded="false" aria-controls="pfbox">熱門球員</button>
  <select id="fs" aria-label="項目"></select>
- <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="3" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
- <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><label id="startl"><input type="checkbox" id="started">顯示已開賽</label><span id="count" class="mute"></span></div>
+ <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="2" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
+ <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="2" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><label id="startl"><input type="checkbox" id="started">顯示已開賽</label><span id="count" class="mute"></span></div>
 <section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">勾選後在篩選選單置頂並標示，也可以直接點選單裡的 ☆。<span class="self">只存在這台裝置</span><span class="shared">改完按「同步給所有人」，其他人約 1 分鐘內看到<span class="favat"></span></span></span></div><div id="pfs" class="tm"></div></section>
 <div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
@@ -361,7 +361,7 @@ function sync(){document.querySelectorAll('#stats input').forEach(c=>{const a=pi
 const setPick=a=>{pick=new Set(a);put('pick',a);sync();cost()};
 for(const k of [...pick])if(k.endsWith('_alternate'))pick.add(k.slice(0,-10));sync();
 $('six').onclick=()=>setPick(SIX);$('none').onclick=()=>setPick([]);
-$('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',null)??'';for(const i of ['on2','on1'])$(i).checked=get(i,false);for(const i of ['n2','n1'])$(i).value=get(i,3);
+$('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',null)??'';for(const i of ['on2','on1'])$(i).checked=get(i,false);if(!get('ndef2',false)){for(const i of ['n2','n1'])if(get(i,3)===3)put(i,2);put('ndef2',true)}for(const i of ['n2','n1'])$(i).value=get(i,2);   // 預設由 3 改成 2，還停在舊預設的裝置換一次
 $('vm').value=get('vm','prop');if($('vm').selectedIndex<0)$('vm').value='prop';$('vm').onchange=()=>{put('vm',$('vm').value);build()};
 $('margin').oninput=()=>{const v=$('margin').value.trim();put('margin',v===''?null:+v);draw()};for(const i of ['fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
 $('fs').addEventListener('input',()=>put('fs',$('fs').value));
