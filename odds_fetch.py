@@ -230,6 +230,18 @@ def quotes(d, zh):
     return q
 
 
+def not_open(d, markets, zh):
+    """這場還沒有莊家開的玩法（不扣點）。主盤和多球頭都沒開只寫玩法名稱。"""
+    got = {m["key"].removeprefix("player_") for b in d.get("bookmakers") or [] for m in b.get("markets") or [] if m.get("outcomes")}
+    miss, out = [m for m in markets if m not in got], []
+    if len(miss) == len(markets):
+        return "莊家還沒開"
+    for k in dict.fromkeys(m.removesuffix("_alternate") for m in miss):
+        both = k in miss and (k + "_alternate" in miss or k + "_alternate" not in markets)
+        out.append(zh[k] + ("" if both else "（多球頭）" if k not in miss else "（主盤）"))
+    return "、".join(out) + "還沒開" if out else ""
+
+
 def fetch(box, key, want, markets, limit):
     """抓取並合併到 box。回傳要顯示給盤手的結果文字。"""
     zh = {k: n for k, n, _ in market_list()}
@@ -264,21 +276,21 @@ def fetch(box, key, want, markets, limit):
                 break
             continue
         new, old, taken = quotes(d, zh), box["data"].get(e["id"], {}), set(markets)
-        cost += last if last is not None else len({(x[3], x[1]) for x in new})
+        paid = last if last is not None else len({(x[3], x[1]) for x in new})
+        cost += paid
         box["left"] = left if left is not None else box["left"]
         keep = [x for x in old.get("q", []) if x[3] + ("_alternate" if x[1] else "") not in taken]
         if keep or new:
             box["data"][e["id"]] = {
                 "g": {"id": e["id"], "home": e["home_team"], "away": e["away_team"], "t": e["commence_time"]},
                 "at": at, "t": {**old.get("t", {}), **{m: at for m in markets}}, "q": keep + new}
-        done.append(name + ("" if new else "（莊家還沒開）"))
+        miss = not_open(d, markets, zh)
+        done.append(f"{name}：用 {paid} 點" + (f"，{miss}" if miss else ""))
     box["usage"]["used"] += cost
     if not done:
         raise Stop("；".join(errors))
-    text = f"已抓 {len(done)} 場（{'、'.join(done)}），用了 {cost} 點"
-    if skipped:
-        text += f"；另有 {len(skipped)} 場因點數上限沒有抓"
-    return text + ("；" + "；".join(errors) if errors else "")
+    text = f"已抓 {len(done)} 場，共用了 {cost} 點" + (f"；另有 {len(skipped)} 場因點數上限沒有抓" if skipped else "")
+    return "\n".join([text, *done, *errors])           # 第一行是總結，之後一場一行
 
 
 def archive(box, folder, password):
@@ -359,7 +371,7 @@ def main():
             problem, msg = e, str(e)
         box["result"] = {"rid": rid, "ok": problem is None, "text": msg}
         if not problem:
-            say(f"✅ {msg}" if res else "✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg}，本月剩 {box['left']} 點")
+            say(f"✅ {msg}" if res else "✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg.splitlines()[0]}，本月剩 {box['left']} 點")
     else:
         say("沒有收到抓取要求，只更新設定，沒有扣點")
     if HIST:
