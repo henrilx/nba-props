@@ -10,7 +10,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--hl:#20312f;--btn:#5cc7b4;--btnink:#10201d}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
-main{max-width:1320px;margin:0 auto;padding:20px 16px 40px}
+main{max-width:1560px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
 a{color:var(--acc)}
 .sub{color:var(--mute);margin:2px 0 14px}
@@ -56,6 +56,10 @@ body.is-wait .self,body.is-wait .shared,body.is-shared .self,body.is-self .share
 #pw{width:240px}
 #pickbox{margin:0;color:inherit}#pickbox summary{display:flex;gap:10px;align-items:baseline}#pickbox summary::before{content:"▸";color:var(--mute)}#pickbox[open] summary::before{content:"▾"}#pickbox summary h2{margin:0}#pickbox[open] summary{margin-bottom:10px}
 .msg.good{color:var(--acc)}
+.hideu .u{display:none}
+.src{cursor:help;text-decoration:underline dotted var(--mute);text-underline-offset:4px}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:8px 12px;font-size:13px;max-width:calc(100vw - 16px)}
+#tip b{display:block;margin-bottom:4px;color:var(--mute);font-size:12px}#tip div{display:flex;justify-content:space-between;gap:22px;font-variant-numeric:tabular-nums}
 .empty{padding:36px;text-align:center;color:var(--mute)}
 details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 </style></head><body class="is-wait"><main>
@@ -87,21 +91,22 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <span class="combo"><input type="text" id="q" placeholder="全部球隊與球員" aria-label="篩選球隊或球員" role="combobox" aria-expanded="false" aria-controls="ql" autocomplete="off" spellcheck="false"><button id="qx" aria-label="清除篩選" hidden>✕</button><div id="ql" role="listbox" hidden></div></span>
  <select id="fs" aria-label="項目"></select>
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="3" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
- <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><span id="count" class="mute"></span></div>
-<div class="wrap"><table><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
+ <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><span id="count" class="mute"></span></div>
+<div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
 <p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。</p>
 <p><b>全抓與僅主盤：</b>主盤是各家的主要球頭，通常有大小分；全抓會再加上其他球頭（例如得分 10、15、20 以上）。</p>
+<p><b>市場賠率：</b>滑鼠指到市場中位數或最低～最高的數字，會列出是哪幾家和各自的賠率。取消勾選「隱藏小分」可看小分的基準與市場賠率。</p>
 <p><b>推估：</b>有些球頭各家只開大分。這時用同一家有雙邊報價的球頭，反推它在大分多收多少，再套到只開大分的球頭。離主盤越遠，誤差越大。</p>
 <p><b>家數篩選：</b>「雙邊報價」是同一球頭同時開大小的家數，也決定底色與「參考性低」的標準；「選項」是有開這個球頭大分的家數，不論有沒有開小分。兩個都勾時要同時符合。</p>
 <p><b>是／否與首籃：</b>「大」代表「是」，「小」代表「否」。首籃類通常只開「是」，用整份名單的機率總和換算，準確度不如雙邊報價。Fantasy 積分各家計分規則可能不同，不宜混算，僅供參考。</p>
-<p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。大分算出來若高於抓到的市場最高賠率，會直接改用市場最高賠率，並以小字註明原本的數字；這時實際抽水會高於設定值。</p>
+<p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。算出來若高於抓到的市場最高賠率，會直接改用市場最高賠率，並以小字註明原本的數字；這時實際抽水會高於設定值。</p>
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
 <p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程。抽水率和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和其他人一致。請勿把密碼提供給組外的人。</p></details>
-</main><script>
+</main><div id="tip" role="tooltip" hidden></div><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
  ['單項',[['points','得分',1],['rebounds','籃板',1],['assists','助攻',1],['threes','三分',1],['steals','抄截',1],['blocks','蓋帽',1],['turnovers','失誤',1],['field_goals','投籃命中'],['frees_made','罰球命中'],['frees_attempts','罰球出手']]],
@@ -133,11 +138,12 @@ function compute(quotes){
   for(const g of Object.values(G))if(g.st===st)for(const [bk,ns] of Object.entries(g.b)){const o=(ns[0]?.s??ns[0]?.a)?.O;if(o)(by[bk]??=[]).push([g.pl,o])}
   for(const l of Object.values(by)){const sum=l.reduce((a,x)=>a+x[1],0),k=FIELD[st];if(sum>k&&sum<k*1.8)for(const [pl,o] of l)(field[pl+'|'+st]??=[]).push(o*k/sum)}}
  for(const g of Object.values(G)){
-  const two={},over={},lad={};
+  const two={},over={},under={},lad={},ob={},ub={};
   for(const [bk,ns] of Object.entries(g.b))for(const [n,c] of Object.entries(ns)){
    const pair=[c.s,c.a].find(x=>x&&x.O&&x.U&&x.O+x.U>1&&x.O+x.U<1.3);
    if(pair)(two[n]??=[]).push(E((L(pair.O)-L(pair.U))/2));
-   const o=pair?.O??c.s?.O??c.a?.O;if(o)(over[n]??=[]).push(o);
+   const o=pair?.O??c.s?.O??c.a?.O;if(o){(over[n]??=[]).push(o);(ob[n]??=[]).push([bk,1/o-1])}
+   const w=pair?.U??c.s?.U??c.a?.U;if(w){(under[n]??=[]).push(w);(ub[n]??=[]).push([bk,1/w-1])}
    const lo=c.a?.O??c.s?.O;if(lo)(lad[bk]??={})[n]=lo;
   }
   const fair={},src={};
@@ -153,9 +159,10 @@ function compute(quotes){
   }
   for(const n in est){fair[n]=med(est[n]);src[n]=-est[n].length}
   const fl=field[g.pl+'|'+g.st];let full=false;if(fl&&fair[0]==null){fair[0]=med(fl);src[0]=-fl.length;full=true}
-  const all=[...new Set([...Object.keys(over),...Object.keys(fair)])].map(Number).sort((a,b)=>a-b);
+  const all=[...new Set([...Object.keys(over),...Object.keys(under),...Object.keys(fair)])].map(Number).sort((a,b)=>a-b);
   let prev=1;for(const n of all){if(fair[n]!=null){if(src[n]<0)fair[n]=Math.min(fair[n],prev);prev=Math.min(prev,fair[n])}
-   const o=over[n]||[];out.push({pl:g.pl,st:g.st,need:n,p:fair[n]??null,src:src[n]??0,full,mk:o.length?1/med(o)-1:null,lo:o.length?1/Math.max(...o)-1:null,hi:o.length?1/Math.min(...o)-1:null,books:o.length})}
+   const o=over[n]||[],w=under[n]||[];out.push({pl:g.pl,st:g.st,need:n,p:fair[n]??null,src:src[n]??0,full,mk:o.length?1/med(o)-1:null,lo:o.length?1/Math.max(...o)-1:null,hi:o.length?1/Math.min(...o)-1:null,books:o.length,
+    ob:ob[n]||[],ub:ub[n]||[],umk:w.length?1/med(w)-1:null,ulo:w.length?1/Math.max(...w)-1:null,uhi:w.length?1/Math.min(...w)-1:null})}
  }
  return {rows:out,skipped}}
 const floor2=v=>Math.floor(v*100+1e-6)/100;
@@ -257,6 +264,13 @@ $('q').onkeydown=e=>{const o=[...$('ql').querySelectorAll('[role=option]')];
 $('ql').onmouseover=e=>{const d=e.target.closest('[role=option]');if(d){$('ql').querySelectorAll('.on').forEach(x=>x.classList.remove('on'));d.classList.add('on');at=-1}};
 $('ql').onmousedown=e=>e.preventDefault();                // 拖曳捲軸時不要收起清單
 $('qx').onclick=()=>choose(null);
+function tip(e){const x=e.target.closest?.('.src'),t=$('tip');if(!x){t.hidden=true;return}
+ const h=document.createElement('b');h.textContent=`${x.src.name}港賠・${x.src.list.length} 家`;
+ t.replaceChildren(h,...[...x.src.list].sort((a,b)=>b[1]-a[1]).map(([n,v])=>{const d=document.createElement('div'),a=document.createElement('span'),c=document.createElement('span');a.textContent=n;c.textContent=f(floor2(v));d.append(a,c);return d}));
+ t.hidden=false;const b=x.getBoundingClientRect(),w=t.offsetWidth,k=t.offsetHeight;t.style.left=Math.max(8,Math.min(innerWidth-w-8,b.right-w))+'px';t.style.top=(b.bottom+6+k>innerHeight?Math.max(8,b.top-k-6):b.bottom+6)+'px'}
+document.addEventListener('mouseover',tip);document.addEventListener('scroll',()=>$('tip').hidden=true,true);
+$('hideu').checked=get('hideu',true);const hideU=()=>$('tbl').classList.toggle('hideu',$('hideu').checked);hideU();
+$('hideu').onchange=()=>{put('hideu',$('hideu').checked);hideU()};
 function draw(){
  const mt=$('margin').value.trim(),ok=mt!==''&&+mt>=0&&+mt<=40,m=ok?+mt/100:NaN;   // 沒填或超出範圍時不顯示基準賠率，避免用錯數字開盤
  $('mwarn').hidden=ok;$('mwarn').textContent=mt===''?'請先輸入抽水率，才會顯示基準賠率':'抽水率要在 0 到 40 之間';document.querySelectorAll('.mv').forEach(x=>x.textContent=ok?`抽水 ${+mt}%`:'未設定');
@@ -267,10 +281,15 @@ function draw(){
  for(const r of V){const t=b.insertRow();if(r.src>=n2)t.className='good';td(t,title(r.g));
   const y=td(t,r.zh);if(r.inj){const x=document.createElement('span');x.className='inj';x.textContent=r.inj;y.append(x)}if(r.zh!==r.pl){const x=document.createElement('span');x.className='en';x.textContent=r.pl;y.append(x)}
   td(t,ST[r.st]);td(t,r.need||'—','n');
-  const no=r.p==null||!ok,o=no?null:price(r.p,m),u=no?null:price(1-r.p,m);const top=r.hi==null?null:floor2(r.hi),cap=o!=null&&top!=null&&+o.toFixed(2)>top;   // 高於市場最高就壓到市場最高
-  const h=td(t,no?'—':o==null||(cap&&top<0.01)?'不開':f(cap?top:o),'n odds');if(cap){h.classList.add('hot');h.title='依抽水率算出 '+f(o)+'，高於市場最高，已改為市場最高賠率';const x=document.createElement('small');x.textContent=`市場最高（原 ${f(o)}）`;h.append(x)}td(t,no?'—':u==null?'不開':f(u),'n odds');td(t,pc(r.p),'n');
+  const no=r.p==null||!ok,o=no?null:price(r.p,m),u=no?null:price(1-r.p,m);// 高於市場最高就壓到市場最高，大小分規則相同
+  const base=(v,hi,cls)=>{const top=hi==null?null:floor2(hi),cap=v!=null&&top!=null&&+v.toFixed(2)>top,h=td(t,no?'—':v==null||(cap&&top<0.01)?'不開':f(cap?top:v),'n odds'+cls);
+   if(cap){h.classList.add('hot');h.title='依抽水率算出 '+f(v)+'，高於市場最高，已改為市場最高賠率';const x=document.createElement('small');x.textContent=`市場最高（原 ${f(v)}）`;h.append(x)}};
+  base(o,r.hi,'');base(u,r.uhi,' u');td(t,pc(r.p),'n');
   td(t,r.src>=n2?`${r.src} 家雙邊`:r.src>0?`${r.src} 家雙邊，參考性低`:r.src<0?(r.full?`${-r.src} 家全名單換算`:`推估（${-r.src} 家大分）`):'只有大分，無法去水','q '+(r.src>=n2?'ok':r.src>0?'low':''));
-  td(t,when(r.at).slice(-5),'n q');td(t,f(r.mk),'n');td(t,r.lo==null?'—':`${f(Math.min(r.lo,floor2(r.hi)))}～${f(floor2(r.hi))}（${r.books} 家）`,'n');
+  td(t,when(r.at).slice(-5),'n q');// 滑鼠指到市場賠率時列出各家報價
+  const market=(md,lo,hi,list,name,cls)=>{const put=(text)=>{const e=td(t,'','n'+cls);if(!list.length){e.textContent='—';return}const x=document.createElement('span');x.className='src';x.textContent=text;x.src={name,list};e.append(x)};
+   put(f(md));put(`${f(floor2(lo))}～${f(floor2(hi))}（${list.length} 家）`)};
+  market(r.mk,r.lo,r.hi,r.ob,'大分','');market(r.umk,r.ulo,r.uhi,r.ub,'小分',' u');
   const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
   i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
  $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':shared&&nodata?'還沒有共用賠率':shared&&!$('lock').hidden?'請先輸入共用密碼':'還沒有資料';
