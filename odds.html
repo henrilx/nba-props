@@ -6,8 +6,8 @@
 <title>NBA 球員盤口 多家基準賠率</title>
 <!-- 這個檔案不含金鑰，也不含任何賠率。共用賠率在 odds-data 分支的 odds.enc，以 AES-256-GCM 加密，沒有密碼無法讀取。 -->
 <style>
-:root{--bg:#f6f7f8;--card:#fff;--ink:#1b2329;--mute:#66727c;--line:#dfe4e8;--acc:#0b6b5d;--warn:#9a5b00;--hl:#eaf4f2;--btn:#0b6b5d;--btnink:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--hl:#20312f;--btn:#5cc7b4;--btnink:#10201d}}
+:root{--bg:#f6f7f8;--card:#fff;--ink:#1b2329;--mute:#66727c;--line:#dfe4e8;--acc:#0b6b5d;--warn:#9a5b00;--hl:#eaf4f2;--fav:#fdeec4;--favline:#d9a11e;--btn:#0b6b5d;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--hl:#20312f;--fav:#43371a;--favline:#c99a35;--btn:#5cc7b4;--btnink:#10201d}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
 main{max-width:1560px;margin:0 auto;padding:20px 16px 40px}
@@ -25,6 +25,8 @@ label{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:10
 .num{width:70px;text-align:right}.num.s{width:54px;padding:4px 6px}
 .opt{display:inline-flex;gap:6px;align-items:center}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px;margin:10px 0}
+.games label{padding:3px 8px;border-radius:6px;border-left:3px solid transparent}.games label.fav{background:var(--fav);border-left-color:var(--favline);font-weight:600}.games label.fav small{font-weight:400;color:inherit;opacity:.75}
+#favbox{margin:10px 0}.tm{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px 8px}.tm label{flex-wrap:nowrap;min-height:26px}
 .games small,.mute{color:var(--mute)}
 .grp{display:grid;grid-template-columns:62px 1fr;padding:8px 0;border-top:1px solid var(--line)}.grp:last-child{border-bottom:1px solid var(--line)}
 .grp>span{color:var(--mute);line-height:26px}
@@ -77,6 +79,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <label><input type="checkbox" id="remember" checked>記在這台電腦的瀏覽器</label>
  <button id="load">讀取賽程（免費）</button>
 </div>
+<div class="bar"><b>比賽場次</b><button id="reload" class="shared">更新場次</button><button id="favbtn" aria-expanded="false" aria-controls="favbox">熱門隊伍</button><span id="gmsg" class="mute" role="status"></span></div>
+<div id="favbox" hidden><div id="favs"></div><div class="bar" style="margin-top:8px"><button id="favnone">清除熱門隊伍</button><button id="favok">完成</button><span class="mute">勾選後立即生效，只存在這台裝置</span></div></div>
 <div class="games" id="games"></div>
 <div class="bar"><b>要抓的玩法</b><span class="mute">每場最多用量：全抓 2 點，僅主盤或單一選項 1 點</span><button id="six">常用六種</button><button id="none">全部清除</button></div>
 <div id="stats"></div>
@@ -106,7 +110,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
-<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程。抽水率、抽水模式和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
+<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，按「更新場次」載入最新清單，不扣點。抽水率、抽水模式、熱門隊伍和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
 </main><div id="tip" role="tooltip" hidden></div><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
@@ -201,8 +205,18 @@ const stored=g=>!shared?data[g.id]:Object.values(data).find(d=>team(d.g.away)[0]
 function cost(){const n=chosen().length,g=picked().length,left=shared?info.left:get('left',null),u=info.usage?.day===new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Taipei'})?info.usage.used:0;
  $('fetch').disabled=busy||!(n*g)||(shared&&!info.token);if(busy)return;
  $('cost').textContent=(shared&&!info.token?'主管還沒開放抓取權限':!n?'請先勾選要抓的玩法':!g?`每場最多 ${n} 點，請勾選比賽`:`最多用 ${n*g} 點（每場 ${n} 點）`)+(shared&&info.limit!=null?`・今天已用 ${u}／${info.limit} 點`:'')+(left!=null?`・本月剩 ${left} 點`:'')}
+// 熱門隊伍：存英文隊名，用中文隊名比對（兩種模式的隊名寫法不同）
+const EAST='Celtics Nets Knicks 76ers Raptors Bulls Cavaliers Pistons Pacers Bucks Hawks Hornets Heat Magic Wizards'.split(' ');
+let fav=new Set(get('fav',[]));
+const isFav=g=>[...fav].some(k=>[g.away,g.home].some(x=>team(x)[0]===team(k)[0]));
+function drawFavs(){const all=Object.keys(META.teams||{});$('favbtn').textContent=`熱門隊伍（${fav.size}）`;
+ $('favs').replaceChildren(...[['東區',all.filter(k=>EAST.includes(k))],['西區',all.filter(k=>!EAST.includes(k))]].map(([n,ks])=>{const d=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');d.className='grp';h.textContent=n;m.className='tm';
+  m.append(...ks.map(k=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=fav.has(k);c.onchange=()=>{c.checked?fav.add(k):fav.delete(k);put('fav',[...fav]);$('favbtn').textContent=`熱門隊伍（${fav.size}）`;drawGames()};l.append(c,team(k)[0]);return l}));d.append(h,m);return d}))}
+const favOpen=o=>{$('favbox').hidden=!o;$('favbtn').setAttribute('aria-expanded',o)};
+$('favbtn').onclick=()=>favOpen($('favbox').hidden);$('favok').onclick=()=>favOpen(false);
+$('favnone').onclick=()=>{fav=new Set();put('fav',[]);drawFavs();drawGames()};
 function drawGames(){if(shared)games=(META.games||[]).filter(g=>Date.parse(g.t)>Date.now()).map(g=>({...g,id:[g.away,g.home,g.t].join('|')}));const keep=busy||shared?new Set(picked()):new Set();$('games').replaceChildren(...games.map(g=>{const l=document.createElement('label'),c=document.createElement('input'),s=document.createElement('small');c.type='checkbox';c.value=g.id;c.onchange=cost;
-  const d=stored(g);c.checked=keep.has(g.id);s.textContent=when(g.t)+(d?'・已抓 '+hhmm(d.at):'');l.append(c,title(g),s);return l}));cost()}
+  const d=stored(g);c.checked=keep.has(g.id);l.className=isFav(g)?'fav':'';if(l.className)l.title='熱門隊伍';s.textContent=when(g.t)+(d?'・已抓 '+hhmm(d.at):'');l.append(c,title(g),s);return l}));cost()}
 $('load').onclick=async()=>{say('');$('load').disabled=true;try{saveKey();const d=await api('/events');const now=Date.now();
   games=d.filter(e=>Date.parse(e.commence_time)>now&&Date.parse(e.commence_time)<now+36*36e5).sort((a,b)=>a.commence_time<b.commence_time?-1:1).map(e=>({id:e.id,home:e.home_team,away:e.away_team,t:e.commence_time}));
   put('games',games);drawGames();if(!games.length)say('未來 36 小時沒有比賽')}catch(e){say(e.message)}$('load').disabled=false};
@@ -369,5 +383,13 @@ $('pickbox').open=get('pickopen',true);$('pickbox').ontoggle=()=>put('pickopen',
 (async()=>{if(location.hash==='#self'){mode('self');data=await restore();drawGames();build();return}
  mode('shared');$('pickcard').hidden=true;build();if(pass)await show(pass);setInterval(()=>{if(pass&&!busy&&!$('opened').hidden)show(pass,true)},6e4)})();
 drawGames();
-fetch('meta.json').then(r=>r.ok?r.json():Promise.reject()).then(m=>{META=m;if(!busy)drawGames();build()}).catch(()=>{});
+// 比賽清單、譯名、傷病都在 meta.json；不用快取，才拿得到雲端最新的一份
+async function loadMeta(){const r=await fetch('meta.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);META=await r.json();
+ const lm=Date.parse(r.headers.get('last-modified'));META.at=lm?hhmm(new Date(lm).toISOString()):'';drawFavs();if(!busy||shared)drawGames();build()}
+const listAt=()=>META.at&&shared?`清單時間 ${META.at}`:'';
+$('reload').onclick=async()=>{const b=$('reload'),old=new Set(games.map(g=>g.id));b.disabled=true;$('gmsg').textContent='更新中…';
+ try{await loadMeta();const add=games.filter(g=>!old.has(g.id)).length,gone=[...old].filter(x=>!games.some(g=>g.id===x)).length;
+  $('gmsg').textContent=[add||gone?[add?`新增 ${add} 場`:'',gone?`移除 ${gone} 場`:''].filter(Boolean).join('、'):'場次沒有變動',listAt()].filter(Boolean).join('・')}
+ catch(e){$('gmsg').textContent='更新失敗，請檢查網路後再試一次'}b.disabled=false};
+loadMeta().then(()=>$('gmsg').textContent=listAt()).catch(()=>{});
 </script></body></html>
