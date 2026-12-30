@@ -6,8 +6,8 @@
 <title>NBA 球員盤口 多家基準賠率</title>
 <!-- 這個檔案不含金鑰，也不含任何賠率。共用賠率在 odds-data 分支的 odds.enc，以 AES-256-GCM 加密，沒有密碼無法讀取。 -->
 <style>
-:root{--bg:#f6f7f8;--card:#fff;--ink:#1b2329;--mute:#66727c;--line:#dfe4e8;--acc:#0b6b5d;--warn:#9a5b00;--hl:#eaf4f2;--fav:#fdeec4;--favline:#d9a11e;--btn:#0b6b5d;--btnink:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--hl:#20312f;--fav:#43371a;--favline:#c99a35;--btn:#5cc7b4;--btnink:#10201d}}
+:root{--bg:#f6f7f8;--card:#fff;--ink:#1b2329;--mute:#66727c;--line:#dfe4e8;--acc:#0b6b5d;--warn:#9a5b00;--red:#c01f1f;--hl:#eaf4f2;--fav:#fdeec4;--favline:#d9a11e;--btn:#0b6b5d;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1c2328;--ink:#e6ebee;--mute:#97a4ad;--line:#303a41;--acc:#5cc7b4;--warn:#e0a550;--red:#ff8f85;--hl:#20312f;--fav:#43371a;--favline:#c99a35;--btn:#5cc7b4;--btnink:#10201d}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
 main{max-width:1560px;margin:0 auto;padding:20px 16px 40px}
@@ -24,8 +24,8 @@ label{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:10
 #key{width:300px}
 .num{width:70px;text-align:right}.num.s{width:54px;padding:4px 6px}
 .opt{display:inline-flex;gap:6px;align-items:center}
-.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px;margin:10px 0}
-.games label{padding:3px 8px;border-radius:6px;border-left:3px solid transparent}.games label.fav{background:var(--fav);border-left-color:var(--favline);font-weight:600}.games label.fav small{font-weight:400;color:inherit;opacity:.75}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:4px 14px;margin:10px 0}
+.games label{padding:3px 8px;border-radius:6px;border-left:3px solid transparent}.games .last{color:var(--red);font-size:12.5px;font-weight:700}.games label.fav{background:var(--fav);border-left-color:var(--favline);font-weight:600}.games label.fav small{font-weight:400;color:inherit;opacity:.75}
 #favbox{margin:10px 0}#pfs{max-height:260px;overflow:auto;margin:10px 0;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.tm{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px 8px}.tm label{flex-wrap:nowrap;min-height:26px}
 .games small,.mute{color:var(--mute)}
 .grp{display:grid;grid-template-columns:62px 1fr;padding:8px 0;border-top:1px solid var(--line)}.grp:last-child{border-bottom:1px solid var(--line)}
@@ -235,7 +235,7 @@ const favOpen=o=>{$('favbox').hidden=!o;$('favbtn').setAttribute('aria-expanded'
 $('favbtn').onclick=()=>favOpen($('favbox').hidden);$('favok').onclick=()=>favOpen(false);
 $('favnone').onclick=()=>{for(const k of[...fav])setFav('t',k,false);drawFavs();drawGames()};
 function drawGames(){if(shared)games=(META.games||[]).filter(g=>Date.parse(g.t)>Date.now()).map(g=>({...g,id:[g.away,g.home,g.t].join('|')}));const keep=busy||shared?new Set(picked()):new Set();$('games').replaceChildren(...games.map(g=>{const l=document.createElement('label'),c=document.createElement('input'),s=document.createElement('small');c.type='checkbox';c.value=g.id;c.onchange=cost;
-  const d=stored(g);c.checked=keep.has(g.id);l.className=isFav(g)?'fav':'';if(l.className)l.title='熱門隊伍';s.textContent=when(g.t)+(d?'・已抓 '+hhmm(d.at):'');l.append(c,title(g),s);return l}));cost()}
+  const d=stored(g);c.checked=keep.has(g.id);l.className=isFav(g)?'fav':'';if(l.className)l.title='熱門隊伍';s.textContent=when(g.t);l.append(c,title(g),s);if(d){const x=document.createElement('b'),w=when(d.at);x.className='last';x.textContent='上次抓取 '+(w.slice(0,5)===when(new Date().toISOString()).slice(0,5)?hhmm(d.at):w);l.append(x)}return l}));cost()}
 $('load').onclick=async()=>{say('');$('load').disabled=true;try{saveKey();const d=await api('/events');const now=Date.now();
   games=d.filter(e=>Date.parse(e.commence_time)>now&&Date.parse(e.commence_time)<now+36*36e5).sort((a,b)=>a.commence_time<b.commence_time?-1:1).map(e=>({id:e.id,home:e.home_team,away:e.away_team,t:e.commence_time}));
   put('games',games);drawGames();if(!games.length)say('未來 36 小時沒有比賽')}catch(e){say(e.message)}$('load').disabled=false};
