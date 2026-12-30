@@ -5,6 +5,8 @@
 共用的熱門隊伍／球員名單也存在同一個檔案；更新名單不會呼叫 The Odds API，不花點數。
 沒有排程；沒有收到網頁送來的 ODDS_REQUEST 時只會重新加密，不花點數。
 
+每次抓到的各家原始賠率另外存成歷史檔（odds-history 分支，每個比賽日一個加密檔，只增不改），供事後查核。
+
 GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）、
                 ODDS_TRIGGER_TOKEN（只有 Actions 權限的 GitHub 權杖，讓網頁能啟動抓取）
 GitHub Variables（選填）：ODDS_DAILY_LIMIT（每天最多花幾點，預設 150）
@@ -28,6 +30,7 @@ MIN_PASSWORD = 16
 HOURS = 40                # 只抓未來幾小時內開賽的比賽
 KEEP_HOURS = 5            # 開賽後幾小時從共用資料移除
 ENC = sys.argv[1]
+HIST = sys.argv[2] if len(sys.argv) > 2 else None      # 歷史檔資料夾
 
 
 class Stop(Exception):
@@ -188,6 +191,7 @@ def fetch(box, key, want, markets, limit):
     if not games:
         raise Stop(f"點數不夠：一場最多要 {len(markets)} 點，今天還能用 {max(0, rest)} 點，本月剩 {left} 點，沒有抓取")
     done, cost, errors = [], 0, []
+    at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")      # 同一次抓取用同一個時間，歷史版本才好對照
     for e in games:
         name = " vs ".join(t[1] for t in P.split_title(f"{e['away_team']} vs. {e['home_team']}"))
         try:
@@ -201,7 +205,6 @@ def fetch(box, key, want, markets, limit):
         new, old, taken = quotes(d, zh), box["data"].get(e["id"], {}), set(markets)
         cost += last if last is not None else len({(x[3], x[1]) for x in new})
         box["left"] = left if left is not None else box["left"]
-        at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         keep = [x for x in old.get("q", []) if x[3] + ("_alternate" if x[1] else "") not in taken]
         if keep or new:
             box["data"][e["id"]] = {
@@ -215,6 +218,45 @@ def fetch(box, key, want, markets, limit):
     if skipped:
         text += f"；另有 {len(skipped)} 場因點數上限沒有抓"
     return text + ("；" + "；".join(errors) if errors else "")
+
+
+def archive(box, folder, password):
+    """把 box 裡還沒存過的抓取結果加進歷史檔。檔名是比賽日（台灣），同一場的每次抓取各存一筆，不會改動舊的。"""
+    days = {}
+    for gid, d in box["data"].items():
+        days.setdefault(when(d["g"]["t"]).astimezone(P.TPE).strftime("%Y-%m-%d"), {})[gid] = d
+    for day, games in days.items():
+        n = 1
+        while True:                      # 換過共用密碼時舊檔打不開，保留舊檔，另開一個新檔
+            path = os.path.join(folder, day + (f"-{n}" if n > 1 else "") + ".enc")
+            if not os.path.exists(path):
+                old = {"v": 1, "games": {}}
+                break
+            with open(path, "rb") as f:
+                old = decrypt(f.read(), password)
+            if old is not None:
+                break
+            n += 1
+        changed = False
+        for gid, d in games.items():
+            rec, by_time = old["games"].setdefault(gid, {"g": d["g"], "s": []}), {}
+            times = d.get("t") or {}
+            for m, t in times.items():
+                by_time.setdefault(t, {"m": [], "q": []})["m"].append(m)
+            for x in d["q"]:
+                m = x[3] + ("_alternate" if x[1] else "")
+                t = times.get(m, d["at"])
+                s = by_time.setdefault(t, {"m": [], "q": []})
+                if m not in s["m"]:
+                    s["m"].append(m)
+                s["q"].append(x)
+            have = {s["at"] for s in rec["s"]}
+            for t in sorted(set(by_time) - have):
+                rec["s"].append({"at": t, **by_time[t]})
+                changed = True
+        if changed:
+            with open(path, "wb") as f:
+                f.write(encrypt(old, password))
 
 
 def main():
@@ -254,6 +296,14 @@ def main():
             say("✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg}，本月剩 {box['left']} 點")
     else:
         say("沒有收到抓取要求，只更新設定，沒有扣點")
+    if HIST:
+        try:
+            archive(box, HIST, password)
+        except Exception as e:                  # 存檔失敗不能擋住抓取結果，但一定要讓人看到
+            say(f"⚠️ 歷史存檔失敗（{type(e).__name__}）")
+            problem = problem or Stop("歷史存檔失敗，請通知主管")
+            if box["result"]:
+                box["result"] = {**box["result"], "ok": False, "text": box["result"]["text"] + "；⚠️ 歷史存檔失敗，請通知主管"}
     cut = (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     box["data"] = {k: v for k, v in box["data"].items() if v["g"]["t"] > cut}
     box.update(v=2, at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"), limit=limit,
