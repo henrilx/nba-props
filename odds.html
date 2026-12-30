@@ -26,7 +26,7 @@ label{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:10
 .opt{display:inline-flex;gap:6px;align-items:center}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px;margin:10px 0}
 .games label{padding:3px 8px;border-radius:6px;border-left:3px solid transparent}.games label.fav{background:var(--fav);border-left-color:var(--favline);font-weight:600}.games label.fav small{font-weight:400;color:inherit;opacity:.75}
-#favbox{margin:10px 0}.tm{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px 8px}.tm label{flex-wrap:nowrap;min-height:26px}
+#favbox{margin:10px 0}#pfs{max-height:260px;overflow:auto;margin:10px 0;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.tm{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:2px 8px}.tm label{flex-wrap:nowrap;min-height:26px}
 .games small,.mute{color:var(--mute)}
 .grp{display:grid;grid-template-columns:62px 1fr;padding:8px 0;border-top:1px solid var(--line)}.grp:last-child{border-bottom:1px solid var(--line)}
 .grp>span{color:var(--mute);line-height:26px}
@@ -49,11 +49,12 @@ td input{width:72px;text-align:right;padding:3px 6px}
 .hot{color:var(--warn)}.hot small{display:block;font-weight:400;font-size:11.5px}
 .combo{position:relative;display:inline-block}.combo input{width:250px;padding-right:32px;cursor:pointer}
 #qx{position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);padding:4px 8px}
-#ql{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:300px;max-width:calc(100vw - 32px);max-height:380px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
+#ql{position:absolute;z-index:5;top:calc(100% + 4px);left:0;width:340px;max-width:calc(100vw - 32px);max-height:380px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
 #ql>div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:5px;cursor:pointer}
 #ql>div.g{font-weight:600;border-top:1px solid var(--line);border-radius:0;margin-top:4px}#ql>div.g:first-child{border-top:0;margin-top:0}
-#ql>div.p{padding-left:22px}#ql small{color:var(--mute);font-weight:400;white-space:nowrap}
-#ql>div.on{background:var(--hl)}#ql>div[aria-selected=true]{color:var(--acc);font-weight:600}#ql>p{margin:0;padding:12px;color:var(--mute)}
+#ql>div.p{padding-left:4px;justify-content:flex-start;gap:4px}#ql>div.p small{margin-left:auto}#ql>div.fav{background:var(--fav);font-weight:600}#ql>div.fav small{color:inherit;opacity:.75}#ql>h3{margin:0;padding:6px 10px;font-size:13px;color:var(--mute)}.st{flex:none;width:28px;text-align:center;color:var(--mute);border-radius:5px}.st:hover,.fav .st{color:var(--favline)}
+#ql small{color:var(--mute);font-weight:400;white-space:nowrap}
+#ql>div.on{background:var(--hl)}#ql>div.fav.on{background:var(--fav);box-shadow:inset 0 0 0 2px var(--favline)}#ql>div[aria-selected=true]{color:var(--acc);font-weight:600}#ql>p{margin:0;padding:12px;color:var(--mute)}
 body.is-wait .self,body.is-wait .shared,body.is-shared .self,body.is-self .shared{display:none!important}
 #pw{width:240px}
 #pickbox{margin:0;color:inherit}#pickbox summary{display:flex;gap:10px;align-items:baseline}#pickbox summary::before{content:"▸";color:var(--mute)}#pickbox[open] summary::before{content:"▾"}#pickbox summary h2{margin:0}#pickbox[open] summary{margin-bottom:10px}
@@ -93,9 +94,11 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 
 <div class="bar" style="margin-bottom:12px">
  <span class="combo"><input type="text" id="q" placeholder="全部球隊與球員" aria-label="篩選球隊或球員" role="combobox" aria-expanded="false" aria-controls="ql" autocomplete="off" spellcheck="false"><button id="qx" aria-label="清除篩選" hidden>✕</button><div id="ql" role="listbox" hidden></div></span>
+ <button id="pfbtn" aria-expanded="false" aria-controls="pfbox">熱門球員</button>
  <select id="fs" aria-label="項目"></select>
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="3" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
  <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><span id="count" class="mute"></span></div>
+<section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">勾選後在篩選選單置頂並標示，只存在這台裝置。也可以直接點選單裡的 ☆</span></div><div id="pfs" class="tm"></div></section>
 <div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
@@ -110,7 +113,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
-<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，按「更新場次」載入最新清單，不扣點。抽水率、抽水模式、熱門隊伍和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
+<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，按「更新場次」載入最新清單，不扣點。抽水率、抽水模式、熱門隊伍、熱門球員和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
 </main><div id="tip" role="tooltip" hidden></div><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
@@ -266,10 +269,24 @@ function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t
 let sel=null,at=-1,typed=false;                       // sel：從清單點選的比賽或球員
 const num=i=>Math.max(1,Math.floor(+$(i).value)||1),words=()=>plain($('q').value.trim()).split(/\s+/).filter(Boolean);
 const base=()=>{const s=$('fs').value,n2=num('n2'),n1=num('n1');return R.filter(r=>(!s||r.st===s)&&(!$('on2').checked||r.src>=n2)&&(!$('on1').checked||r.books>=n1))};
+// 熱門球員：存 nkey 後的英文名
+let favp=new Set(get('favp',[]));
+function setFavp(k,on){on?favp.add(k):favp.delete(k);put('favp',[...favp]);pfCount()}
+const pfCount=()=>$('pfbtn').textContent=`熱門球員（${favp.size}）`;pfCount();
+function drawPf(){if($('pfbox').hidden)return;const m=new Map(Object.entries(META.names).map(([k,v])=>[k,v]));for(const r of R)if(!m.has(nkey(r.pl)))m.set(nkey(r.pl),[r.zh,'']);for(const k of favp)if(!m.has(k))m.set(k,[k,'']);
+ const w=plain($('pfq').value.trim()).split(/\s+/).filter(Boolean),L=[...m].filter(([k,v])=>w.every(x=>plain(k+' '+v.join(' ')).includes(x))).sort((a,b)=>favp.has(b[0])-favp.has(a[0])||a[1][0].localeCompare(b[1][0],'zh-Hant'));
+ $('pfs').replaceChildren(...L.map(([k,v])=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=favp.has(k);c.onchange=()=>setFavp(k,c.checked);l.title=k;l.append(c,v[0]);return l}));if(!L.length)$('pfs').textContent='找不到這位球員'}
+const pfOpen=o=>{$('pfbox').hidden=!o;$('pfbtn').setAttribute('aria-expanded',o);drawPf()};
+$('pfbtn').onclick=()=>pfOpen($('pfbox').hidden);$('pfok').onclick=()=>pfOpen(false);$('pfq').oninput=drawPf;
+$('pfnone').onclick=()=>{favp=new Set();put('favp',[]);pfCount();drawPf()};
 function menu(){const w=typed?words():[],G=new Map();
  for(const r of base()){if(!w.every(x=>r.find.includes(x)))continue;let g=G.get(r.id);if(!g)G.set(r.id,g={r,n:0,p:new Map()});g.n++;const p=g.p.get(r.pl)||{r,n:0};p.n++;g.p.set(r.pl,p)}
- const L=[];const add=(cls,text,n,v)=>{const d=document.createElement('div'),a=document.createElement('span'),c=document.createElement('small');d.className=cls;d.setAttribute('role','option');d.setAttribute('aria-selected',!!sel&&sel.id===v.id&&sel.pl===v.pl);a.textContent=text;c.textContent=n+' 條';d.append(a,c);d.onmousedown=e=>{e.preventDefault();choose(v)};L.push(d)};
- for(const [id,g] of G){add('g',title(g.r.g),g.n,{id,text:title(g.r.g)});for(const [pl,p] of [...g.p].sort((a,b)=>a[1].r.zh.localeCompare(b[1].r.zh,'zh-Hant')))add('p',p.r.zh+(p.r.inj?'（'+p.r.inj+'）':''),p.n,{id,pl,text:p.r.zh})}
+ const L=[];const add=(cls,text,n,v,k)=>{let star=null;const d=document.createElement('div'),a=document.createElement('span'),c=document.createElement('small');d.className=cls;d.setAttribute('role','option');d.setAttribute('aria-selected',!!sel&&sel.id===v.id&&sel.pl===v.pl);a.textContent=text;c.textContent=n+' 條';if(k){star=document.createElement('span');star.className='st';star.textContent=favp.has(k)?'★':'☆';star.title=favp.has(k)?'取消熱門球員':'設為熱門球員';d.append(star)}d.append(a,c);d.onmousedown=e=>{e.preventDefault();if(star&&star.contains(e.target)){e.stopPropagation();const q=$('ql'),h=q.scrollHeight,y=q.scrollTop;setFavp(k,!favp.has(k));menu();if(y)q.scrollTop=y+q.scrollHeight-h;drawPf();return}choose(v)};L.push(d)};
+ const player=(id,pl,p,top)=>add('p'+(favp.has(nkey(pl))?' fav':''),p.r.zh+(p.r.inj?'（'+p.r.inj+'）':''),(top?title(p.r.g)+'・':'')+p.n,{id,pl,text:p.r.zh},nkey(pl));
+ const order=ps=>[...ps].sort((a,b)=>favp.has(nkey(b.pl))-favp.has(nkey(a.pl))||a.p.r.zh.localeCompare(b.p.r.zh,'zh-Hant'));
+ const list=[...G].map(([id,g])=>({id,g,ps:order([...g.p].map(([pl,p])=>({id,pl,p})))})),hot=order(list.flatMap(x=>x.ps).filter(x=>favp.has(nkey(x.pl))));
+ if(hot.length){const h=document.createElement('h3');h.textContent='★ 熱門球員';L.push(h);for(const x of hot)player(x.id,x.pl,x.p,true)}
+ for(const {id,g,ps} of list){add('g',title(g.r.g),g.n,{id,text:title(g.r.g)});for(const x of ps)player(id,x.pl,x.p)}
  if(!L.length){const e=document.createElement('p');e.textContent=R.length?'沒有符合的球隊或球員':'還沒有資料';L.push(e)}
  $('ql').replaceChildren(...L);at=-1}
 function open_(){menu();$('ql').hidden=false;$('q').setAttribute('aria-expanded',true);const c=$('ql').querySelector('[aria-selected=true]');if(c)$('ql').scrollTop=c.offsetTop-60}
@@ -385,7 +402,7 @@ $('pickbox').open=get('pickopen',true);$('pickbox').ontoggle=()=>put('pickopen',
 drawGames();
 // 比賽清單、譯名、傷病都在 meta.json；不用快取，才拿得到雲端最新的一份
 async function loadMeta(){const r=await fetch('meta.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);META=await r.json();
- const lm=Date.parse(r.headers.get('last-modified'));META.at=lm?hhmm(new Date(lm).toISOString()):'';drawFavs();if(!busy||shared)drawGames();build()}
+ const lm=Date.parse(r.headers.get('last-modified'));META.at=lm?hhmm(new Date(lm).toISOString()):'';drawFavs();if(!busy||shared)drawGames();build();drawPf()}
 const listAt=()=>META.at&&shared?`清單時間 ${META.at}`:'';
 $('reload').onclick=async()=>{const b=$('reload'),old=new Set(games.map(g=>g.id));b.disabled=true;$('gmsg').textContent='更新中…';
  try{await loadMeta();const add=games.filter(g=>!old.has(g.id)).length,gone=[...old].filter(x=>!games.some(g=>g.id===x)).length;
