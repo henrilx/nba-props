@@ -2,6 +2,7 @@
 """
 共用基準賠率：盤手在 odds.html 勾選比賽和玩法後，由 .github/workflows/fetch-odds.yml 執行。
 向 The Odds API 抓一次，合併到現有資料，加密後存到 odds-data 分支，所有人看同一份。
+共用的熱門隊伍／球員名單也存在同一個檔案；更新名單不會呼叫 The Odds API，不花點數。
 沒有排程；沒有收到網頁送來的 ODDS_REQUEST 時只會重新加密，不花點數。
 
 GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）、
@@ -9,6 +10,7 @@ GitHub Secrets：ODDS_API_KEY（金鑰）、ODDS_PASSWORD（共用密碼）、
 GitHub Variables（選填）：ODDS_DAILY_LIMIT（每天最多花幾點，預設 150）
 執行紀錄是公開的，所以這支程式不會印出賠率、金鑰、密碼或權杖。
 """
+import base64
 import gzip
 import json
 import os
@@ -82,6 +84,42 @@ def read_request(text):
     if not games or not markets or set(markets) - known:
         raise Stop("沒有選到比賽或玩法，或玩法不存在")
     return rid, games, list(dict.fromkeys(markets))
+
+
+def fav_request(text):
+    """網頁送來的 {"rid": 編號, "fav": 加密後的名單變更}；不是這種要求時回傳 None"""
+    try:
+        q = json.loads(text)
+        return (str(q.get("rid", ""))[:40], str(q["fav"])) if isinstance(q, dict) and "fav" in q else None
+    except ValueError:
+        return None
+
+
+def update_fav(box, blob, password):
+    """合併網頁送來的熱門名單變更：{"t": {隊伍: 是否熱門}, "p": {球員: 是否熱門}}，用共用密碼加密。"""
+    try:
+        raw = base64.b64decode(blob, validate=True)
+        q = decrypt(raw, password) if len(raw) > 44 else None
+        if q is None:
+            raise Stop("共用密碼已更換，請重新登入後再同步")
+        change = {k: {str(n): bool(on) for n, on in dict(q[k]).items()} for k in "tp"}
+    except (ValueError, KeyError, TypeError, OSError, EOFError):
+        raise Stop("網頁送來的內容格式不對，請重新整理網頁再試")
+    ok = {"t": lambda n: n in P.TEAMS, "p": lambda n: re.fullmatch(r"[0-9a-z ]{2,60}", n)}
+    new = {}
+    for k in "tp":
+        names = dict.fromkeys(box["fav"].get(k, []))
+        for n, on in change[k].items():
+            if not ok[k](n):
+                raise Stop("熱門名單裡有無法辨識的隊伍或球員，沒有更新")
+            names.pop(n, None)
+            if on:
+                names[n] = None
+        new[k] = list(names)
+    if len(new["p"]) > 500:
+        raise Stop("熱門球員最多 500 位，沒有更新")
+    box["fav"] = {**new, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    return f"熱門名單已同步給所有人（{len(new['t'])} 隊、{len(new['p'])} 位球員）"
 
 
 def when(t):
@@ -197,18 +235,23 @@ def main():
         if old is None:
             say("⚠️ 共用密碼已更換，舊資料無法沿用，請重新抓取")
     old = old or {}
-    box = {k: old.get(k, d) for k, d in (("data", {}), ("usage", {}), ("left", None), ("result", None))}
+    box = {k: old.get(k, d) for k, d in (("data", {}), ("usage", {}), ("left", None), ("result", None), ("fav", {}))}
     text, problem = os.environ.get("ODDS_REQUEST", "").strip(), None
     if text:
-        rid = ""
+        rid, q = "", None
         try:
-            rid, want, markets = read_request(text)
-            msg = fetch(box, key, want, markets, limit)
+            q = fav_request(text)
+            if q:
+                rid = q[0]              # 先記下編號，失敗時網頁才等得到結果
+                msg = update_fav(box, q[1], password)
+            else:
+                rid, want, markets = read_request(text)
+                msg = fetch(box, key, want, markets, limit)
         except Stop as e:
             problem, msg = e, str(e)
         box["result"] = {"rid": rid, "ok": problem is None, "text": msg}
         if not problem:
-            say(f"✅ {msg}，本月剩 {box['left']} 點")
+            say("✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg}，本月剩 {box['left']} 點")
     else:
         say("沒有收到抓取要求，只更新設定，沒有扣點")
     cut = (datetime.now(timezone.utc) - timedelta(hours=KEEP_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")

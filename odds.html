@@ -63,6 +63,7 @@ body.is-wait .self,body.is-wait .shared,body.is-shared .self,body.is-self .share
 .src{cursor:help;text-decoration:underline dotted var(--mute);text-underline-offset:4px}
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:8px 12px;font-size:13px;max-width:calc(100vw - 16px)}
 #tip b{display:block;margin-bottom:4px;color:var(--mute);font-size:12px}#tip div{display:flex;justify-content:space-between;gap:22px;font-variant-numeric:tabular-nums}
+#sync{position:fixed;z-index:8;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--favline);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:10px 14px}
 .empty{padding:36px;text-align:center;color:var(--mute)}
 details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 </style></head><body class="is-wait"><main>
@@ -81,7 +82,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <button id="load">讀取賽程（免費）</button>
 </div>
 <div class="bar"><b>比賽場次</b><button id="reload" class="shared">更新場次</button><button id="favbtn" aria-expanded="false" aria-controls="favbox">熱門隊伍</button><span id="gmsg" class="mute" role="status"></span></div>
-<div id="favbox" hidden><div id="favs"></div><div class="bar" style="margin-top:8px"><button id="favnone">清除熱門隊伍</button><button id="favok">完成</button><span class="mute">勾選後立即生效，只存在這台裝置</span></div></div>
+<div id="favbox" hidden><div id="favs"></div><div class="bar" style="margin-top:8px"><button id="favnone">清除熱門隊伍</button><button id="favok">完成</button><span class="mute self">勾選後立即生效，只存在這台裝置</span><span class="mute shared">改完按「同步給所有人」，其他人約 1 分鐘內看到<span class="favat"></span></span></div></div>
 <div class="games" id="games"></div>
 <div class="bar"><b>要抓的玩法</b><span class="mute">每場最多用量：全抓 2 點，僅主盤或單一選項 1 點</span><button id="six">常用六種</button><button id="none">全部清除</button></div>
 <div id="stats"></div>
@@ -98,7 +99,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <select id="fs" aria-label="項目"></select>
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="3" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
  <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="3" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><span id="count" class="mute"></span></div>
-<section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">勾選後在篩選選單置頂並標示，只存在這台裝置。也可以直接點選單裡的 ☆</span></div><div id="pfs" class="tm"></div></section>
+<section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">勾選後在篩選選單置頂並標示，也可以直接點選單裡的 ☆。<span class="self">只存在這台裝置</span><span class="shared">改完按「同步給所有人」，其他人約 1 分鐘內看到<span class="favat"></span></span></span></div><div id="pfs" class="tm"></div></section>
 <div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
@@ -113,8 +114,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
-<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，按「更新場次」載入最新清單，不扣點。抽水率、抽水模式、熱門隊伍、熱門球員和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
-</main><div id="tip" role="tooltip" hidden></div><script>
+<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，按「更新場次」載入最新清單，不扣點。熱門隊伍和熱門球員是共用名單，知道密碼的人都能改，按「同步給所有人」後生效，不扣點。抽水率、抽水模式和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
+</main><div id="sync" class="bar" role="status" hidden><span id="synct"></span><button class="go" id="syncgo">同步給所有人</button><button id="syncno">放棄變更</button></div><div id="tip" role="tooltip" hidden></div><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
  ['單項',[['points','得分',1],['rebounds','籃板',1],['assists','助攻',1],['threes','三分',1],['steals','抄截',1],['blocks','蓋帽',1],['turnovers','失誤',1],['field_goals','投籃命中'],['frees_made','罰球命中'],['frees_attempts','罰球出手']]],
@@ -210,14 +211,23 @@ function cost(){const n=chosen().length,g=picked().length,left=shared?info.left:
  $('cost').textContent=(shared&&!info.token?'主管還沒開放抓取權限':!n?'請先勾選要抓的玩法':!g?`每場最多 ${n} 點，請勾選比賽`:`最多用 ${n*g} 點（每場 ${n} 點）`)+(shared&&info.limit!=null?`・今天已用 ${u}／${info.limit} 點`:'')+(left!=null?`・本月剩 ${left} 點`:'')}
 // 熱門隊伍：存英文隊名，用中文隊名比對（兩種模式的隊名寫法不同）
 const EAST='Celtics Nets Knicks 76ers Raptors Bulls Cavaliers Pistons Pacers Bucks Hawks Hornets Heat Magic Wizards'.split(' ');
-let fav=new Set(get('fav',[]));
+// 共用模式：名單 = 雲端名單 + 這台裝置還沒同步的變更（favd：{t:{隊伍:是否熱門},p:{球員:是否熱門}}）；自己的金鑰模式只存在這台裝置
+let fav=new Set(),favp=new Set(),favd={t:{},p:{},...get('favd',{})},syncmsg='';
+const pend=()=>Object.keys(favd.t).length+Object.keys(favd.p).length;
+function calcFav(){const was=[...fav,'|',...favp].join();
+ if(shared){const on=k=>{const c=new Set(info.fav?.[k]||[]);if(info.fav)for(const n in favd[k])if(favd[k][n]===c.has(n))delete favd[k][n];for(const n in favd[k])favd[k][n]?c.add(n):c.delete(n);return c};fav=on('t');favp=on('p');put('favd',favd)}
+ else{fav=new Set(get('fav',[]));favp=new Set(get('favp',[]))}
+ pfCount();drawSync();$('favbtn').textContent=`熱門隊伍（${fav.size}）`;document.querySelectorAll('.favat').forEach(x=>x.textContent=info.fav?.at?`・上次同步 ${when(info.fav.at)}`:'');
+ return was!==[...fav,'|',...favp].join()}
+function setFav(k,n,on){if(shared)favd[k][n]=on;else{const c=k==='t'?fav:favp;on?c.add(n):c.delete(n);put(k==='t'?'fav':'favp',[...c])}syncmsg='';calcFav()}
+function drawSync(){const n=pend();$('sync').hidden=!shared||$('opened').hidden||!(n||syncmsg);$('synct').textContent=syncmsg||`熱門名單有 ${n} 項變更，其他人還看不到`+(info.token?'':'（主管還沒開放權限，無法同步）');$('syncgo').hidden=$('syncno').hidden=!n;$('syncgo').disabled=$('syncno').disabled=busy||!info.token;if(!busy)$('syncno').disabled=false}
 const isFav=g=>[...fav].some(k=>[g.away,g.home].some(x=>team(x)[0]===team(k)[0]));
 function drawFavs(){const all=Object.keys(META.teams||{});$('favbtn').textContent=`熱門隊伍（${fav.size}）`;
  $('favs').replaceChildren(...[['東區',all.filter(k=>EAST.includes(k))],['西區',all.filter(k=>!EAST.includes(k))]].map(([n,ks])=>{const d=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');d.className='grp';h.textContent=n;m.className='tm';
-  m.append(...ks.map(k=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=fav.has(k);c.onchange=()=>{c.checked?fav.add(k):fav.delete(k);put('fav',[...fav]);$('favbtn').textContent=`熱門隊伍（${fav.size}）`;drawGames()};l.append(c,team(k)[0]);return l}));d.append(h,m);return d}))}
+  m.append(...ks.map(k=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=fav.has(k);c.onchange=()=>{setFav('t',k,c.checked);drawGames()};l.append(c,team(k)[0]);return l}));d.append(h,m);return d}))}
 const favOpen=o=>{$('favbox').hidden=!o;$('favbtn').setAttribute('aria-expanded',o)};
 $('favbtn').onclick=()=>favOpen($('favbox').hidden);$('favok').onclick=()=>favOpen(false);
-$('favnone').onclick=()=>{fav=new Set();put('fav',[]);drawFavs();drawGames()};
+$('favnone').onclick=()=>{for(const k of[...fav])setFav('t',k,false);drawFavs();drawGames()};
 function drawGames(){if(shared)games=(META.games||[]).filter(g=>Date.parse(g.t)>Date.now()).map(g=>({...g,id:[g.away,g.home,g.t].join('|')}));const keep=busy||shared?new Set(picked()):new Set();$('games').replaceChildren(...games.map(g=>{const l=document.createElement('label'),c=document.createElement('input'),s=document.createElement('small');c.type='checkbox';c.value=g.id;c.onchange=cost;
   const d=stored(g);c.checked=keep.has(g.id);l.className=isFav(g)?'fav':'';if(l.className)l.title='熱門隊伍';s.textContent=when(g.t)+(d?'・已抓 '+hhmm(d.at):'');l.append(c,title(g),s);return l}));cost()}
 $('load').onclick=async()=>{say('');$('load').disabled=true;try{saveKey();const d=await api('/events');const now=Date.now();
@@ -270,15 +280,14 @@ let sel=null,at=-1,typed=false;                       // sel：從清單點選�
 const num=i=>Math.max(1,Math.floor(+$(i).value)||1),words=()=>plain($('q').value.trim()).split(/\s+/).filter(Boolean);
 const base=()=>{const s=$('fs').value,n2=num('n2'),n1=num('n1');return R.filter(r=>(!s||r.st===s)&&(!$('on2').checked||r.src>=n2)&&(!$('on1').checked||r.books>=n1))};
 // 熱門球員：存 nkey 後的英文名
-let favp=new Set(get('favp',[]));
-function setFavp(k,on){on?favp.add(k):favp.delete(k);put('favp',[...favp]);pfCount()}
-const pfCount=()=>$('pfbtn').textContent=`熱門球員（${favp.size}）`;pfCount();
+const setFavp=(k,on)=>setFav('p',k,on);
+function pfCount(){$('pfbtn').textContent=`熱門球員（${favp.size}）`}
 function drawPf(){if($('pfbox').hidden)return;const m=new Map(Object.entries(META.names).map(([k,v])=>[k,v]));for(const r of R)if(!m.has(nkey(r.pl)))m.set(nkey(r.pl),[r.zh,'']);for(const k of favp)if(!m.has(k))m.set(k,[k,'']);
  const w=plain($('pfq').value.trim()).split(/\s+/).filter(Boolean),L=[...m].filter(([k,v])=>w.every(x=>plain(k+' '+v.join(' ')).includes(x))).sort((a,b)=>favp.has(b[0])-favp.has(a[0])||a[1][0].localeCompare(b[1][0],'zh-Hant'));
  $('pfs').replaceChildren(...L.map(([k,v])=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=favp.has(k);c.onchange=()=>setFavp(k,c.checked);l.title=k;l.append(c,v[0]);return l}));if(!L.length)$('pfs').textContent='找不到這位球員'}
 const pfOpen=o=>{$('pfbox').hidden=!o;$('pfbtn').setAttribute('aria-expanded',o);drawPf()};
 $('pfbtn').onclick=()=>pfOpen($('pfbox').hidden);$('pfok').onclick=()=>pfOpen(false);$('pfq').oninput=drawPf;
-$('pfnone').onclick=()=>{favp=new Set();put('favp',[]);pfCount();drawPf()};
+$('pfnone').onclick=()=>{for(const k of[...favp])setFavp(k,false);drawPf()};
 function menu(){const w=typed?words():[],G=new Map();
  for(const r of base()){if(!w.every(x=>r.find.includes(x)))continue;let g=G.get(r.id);if(!g)G.set(r.id,g={r,n:0,p:new Map()});g.n++;const p=g.p.get(r.pl)||{r,n:0};p.n++;g.p.set(r.pl,p)}
  const L=[];const add=(cls,text,n,v,k)=>{let star=null;const d=document.createElement('div'),a=document.createElement('span'),c=document.createElement('small');d.className=cls;d.setAttribute('role','option');d.setAttribute('aria-selected',!!sel&&sel.id===v.id&&sel.pl===v.pl);a.textContent=text;c.textContent=n+' 條';if(k){star=document.createElement('span');star.className='st';star.textContent=favp.has(k)?'★':'☆';star.title=favp.has(k)?'取消熱門球員':'設為熱門球員';d.append(star)}d.append(a,c);d.onmousedown=e=>{e.preventDefault();if(star&&star.contains(e.target)){e.stopPropagation();const q=$('ql'),h=q.scrollHeight,y=q.scrollTop;setFavp(k,!favp.has(k));menu();if(y)q.scrollTop=y+q.scrollHeight-h;drawPf();return}choose(v)};L.push(d)};
@@ -347,7 +356,8 @@ $('vm').value=get('vm','prop');if($('vm').selectedIndex<0)$('vm').value='prop';$
 $('margin').oninput=()=>{const v=$('margin').value.trim();put('margin',v===''?null:+v);draw()};for(const i of ['fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
 $('fs').addEventListener('input',()=>put('fs',$('fs').value));
 /* ---------- 共用模式：雲端抓一次、加密，盤手用共用密碼看，不需要金鑰也不花點數 ---------- */
-function mode(m){shared=m==='shared';document.body.className='is-'+m;const a=document.createElement('a');a.href=shared?'#self':'#';a.textContent=shared?'用自己的金鑰抓取':'看共用賠率';$('sw').replaceChildren('・',a)}
+function mode(m){shared=m==='shared';document.body.className='is-'+m;const a=document.createElement('a');a.href=shared?'#self':'#';a.textContent=shared?'用自己的金鑰抓取':'看共用賠率';$('sw').replaceChildren('・',a);
+ if(shared&&!get('favm',false)){for(const n of get('fav',[]))favd.t[n]=true;for(const n of get('favp',[]))favd.p[n]=true;put('favm',true)}calcFav()}   // 共用名單上線前設定的，第一次轉成待同步
 const warn=t=>{$('shmsg').hidden=!t;$('shmsg').textContent=t||''};let seen='',kc=null;
 
 const REPO='henrilx/nba-props',GH='https://api.github.com/repos/'+REPO,RAW=`https://raw.githubusercontent.com/${REPO}/odds-data/odds.enc`;
@@ -359,9 +369,12 @@ async function pull(){let r;
  if(r.status===404)return null;if(!r.ok)throw Error('讀取失敗（'+r.status+'）');return new Uint8Array(await r.arrayBuffer())}
 async function unlock(b,pw){const salt=b.slice(0,16),id=pw+'|'+salt.join();
  if(kc?.id!==id){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
-  kc={id,key:await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},k,{name:'AES-GCM',length:256},false,['decrypt'])}}
+  kc={id,salt,key:await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}}
  let raw;try{raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},kc.key,b.slice(28))}catch(e){throw Error('密碼不正確，或已經更換')}
  return JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+// 執行紀錄是公開的，熱門名單用同一組密碼加密後才送出（格式和共用檔相同）
+async function seal(o){const iv=crypto.getRandomValues(new Uint8Array(12)),raw=await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+ return btoa(String.fromCharCode(...kc.salt,...iv,...new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},kc.key,raw))))}
 let lastId='',lastV=null;
 async function read(pw){const b=await pull();if(!b)return null;const id=pw+b.slice(0,28).join();if(id!==lastId){lastV=await unlock(b,pw);lastId=id}return lastV}
 async function show(pw,quiet){
@@ -369,9 +382,9 @@ async function show(pw,quiet){
   if(!v){nodata=true;warn(NONE+(quiet?'':'（'+hhmm(new Date().toISOString())+' 已檢查）'));draw();return false}nodata=false;
   if(v.token&&!info.token&&!info.expired){info={token:v.token};try{v=await read(pw)||v}catch(e){}}
   $('lock').hidden=true;$('opened').hidden=false;$('pickcard').hidden=false;warn(info.expired?'抓取權限已過期，請主管更新權杖；現在只能看，不能抓':'');apply(v,quiet);
-  return true}catch(e){if(/密碼/.test(e.message)){$('lock').hidden=false;$('opened').hidden=true;$('pickcard').hidden=true;data={};seen='';build()}warn(/fetch/i.test(e.message)?'連不到 GitHub，請檢查網路或公司防火牆':e.message);return false}}
+  return true}catch(e){if(/密碼/.test(e.message)){$('lock').hidden=false;$('opened').hidden=true;$('pickcard').hidden=true;data={};seen='';build();drawSync()}warn(/fetch/i.test(e.message)?'連不到 GitHub，請檢查網路或公司防火牆':e.message);return false}}
 function apply(v,quiet){
- info={...info,left:v.left,usage:v.usage,limit:v.limit};const ts=Object.values(v.data).map(d=>d.at).sort(),n=ts.length,last=ts[n-1],min=last?Math.max(0,Math.round((Date.now()-Date.parse(last))/6e4)):0;
+ info={...info,left:v.left,usage:v.usage,limit:v.limit,fav:v.fav||{}};if(calcFav()){drawFavs();drawGames();drawPf()}const ts=Object.values(v.data).map(d=>d.at).sort(),n=ts.length,last=ts[n-1],min=last?Math.max(0,Math.round((Date.now()-Date.parse(last))/6e4)):0;
  $('shinfo').textContent=n?`共 ${n} 場・最近一次抓取 ${when(last)}（${min<60?min+' 分鐘':(min/60).toFixed(1)+' 小時'}前）`:'目前沒有已抓的比賽，請在下方勾選後抓取';
  if(v.at!==seen&&!(quiet&&document.activeElement?.closest?.('#tb'))){seen=v.at;data=v.data;drawGames();build()}else cost()}
 /* 盤手按「抓取」：請 GitHub 啟動雲端抓取，再等結果 */
@@ -379,19 +392,25 @@ async function request(){
  const G=games.filter(g=>picked().includes(g.id)),m=chosen(),max=G.length*m.length,now=Date.now();
  const recent=G.filter(g=>{const d=stored(g);return d&&m.some(k=>now-Date.parse(d.t?.[k]||0)<6e5)});
  if((recent.length||max>=30)&&!confirm((recent.length?`${recent.map(title).join('、')} 有玩法在 10 分鐘內剛抓過。\n`:'')+`這次最多會用 ${max} 點，確定要抓嗎？`))return;
- const rid=now.toString(36)+Math.random().toString(36).slice(2,8);busy=true;$('fetch').disabled=true;say('');$('cost').textContent='送出中…';
- const end=(t,good)=>{busy=false;say(t,good);cost()};
+ busy=true;$('fetch').disabled=true;say('');$('cost').textContent='送出中…';drawSync();
+ const x=await cloud({g:G.map(g=>[g.away,g.home,g.t]),m},'抓取',t=>$('cost').textContent=t);busy=false;say(x.text,x.ok);cost();drawSync()}
+// 啟動雲端工作並等結果，回傳 {ok,text}
+async function cloud(body,name,tick){const now=Date.now(),rid=now.toString(36)+Math.random().toString(36).slice(2,8),no=text=>({ok:false,text});
  try{
   const q=await gh('/actions/workflows/fetch-odds.yml/runs?per_page=10');const wait=q.ok?(await q.json()).workflow_runs.filter(x=>x.status!=='completed').length:0;
-  if(wait>=2)return end('已經有人在抓、也有人在排隊，請等 1 分鐘再按');
-  const r=await gh('/actions/workflows/fetch-odds.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{request:JSON.stringify({rid,g:G.map(g=>[g.away,g.home,g.t]),m})}})});
-  if(!r.ok)return end(r.status===401?'抓取權限已過期，請主管更新權杖':[403,404].includes(r.status)?'抓取權限不足，請主管檢查權杖設定':`無法啟動抓取（${r.status}）`);
+  if(wait>=2)return no('已經有人在用、也有人在排隊，請等 1 分鐘再按');
+  const r=await gh('/actions/workflows/fetch-odds.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{request:JSON.stringify({rid,...body})}})});
+  if(!r.ok)return no(r.status===401?'抓取權限已過期，請主管更新權杖':[403,404].includes(r.status)?'抓取權限不足，請主管檢查權杖設定':`無法啟動${name}（${r.status}）`);
   while(Date.now()-now<3e5){
-   await new Promise(ok=>setTimeout(ok,4000));$('cost').textContent=(wait?'前面有人在抓，排隊中':'雲端抓取中')+`…（${Math.round((Date.now()-now)/1000)} 秒，通常約 1 分鐘）`;
+   await new Promise(ok=>setTimeout(ok,4000));tick((wait?'前面有人在用，排隊中':`雲端${name}中`)+`…（${Math.round((Date.now()-now)/1000)} 秒，通常不到 1 分鐘）`);
    let v;try{v=await read(pass)}catch(e){continue}
-   if(v?.result?.rid===rid){apply(v);return end(v.result.text,v.result.ok)}}
-  end('等了 5 分鐘還沒有結果，請先按「重新檢查」；沒有更新的話再抓一次')
- }catch(e){end(/fetch/i.test(e.message)?'連不到 GitHub，請檢查網路或公司防火牆':e.message)}}
+   if(v?.result?.rid===rid){apply(v);return v.result}}
+  return no(`等了 5 分鐘還沒有結果，請先按「重新檢查」；沒有更新的話再${name}一次`)
+ }catch(e){return no(/fetch/i.test(e.message)?'連不到 GitHub，請檢查網路或公司防火牆':e.message)}}
+$('syncgo').onclick=async()=>{if(busy||!pend())return;busy=true;$('fetch').disabled=true;const tick=t=>{syncmsg=t;drawSync()};tick('送出中…');
+ let x;try{x=await cloud({fav:await seal(favd)},'同步',tick)}catch(e){x={text:'同步失敗，請重新整理後再試'}}
+ busy=false;syncmsg=x.text;drawSync();cost();setTimeout(()=>{if(syncmsg===x.text){syncmsg='';drawSync()}},x.ok?5000:12000)};
+$('syncno').onclick=()=>{favd={t:{},p:{}};syncmsg='';calcFav();drawFavs();drawGames();drawPf()};
 $('open').onclick=async()=>{const pw=$('pw').value.trim();if(!pw)return warn('請輸入共用密碼');$('open').disabled=true;pass=pw;if(await show(pw)){if($('pwkeep').checked)put('pass',pw);$('pw').value=''}else pass='';$('open').disabled=false};
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('open').click()};$('again').onclick=()=>show(pass);
 $('forget').onclick=()=>{try{localStorage.removeItem(LS+'pass')}catch(e){}location.reload()};
