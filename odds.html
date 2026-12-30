@@ -114,7 +114,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
-<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，按「更新場次」載入最新清單，不扣點。熱門隊伍和熱門球員是共用名單，知道密碼的人都能改，按「同步給所有人」後生效，不扣點。抽水率、抽水模式和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
+<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程，雲端約每 10 分鐘更新，網頁每 5 分鐘自動載入最新的場次和傷病狀態，也可以按「更新場次」立即載入，不扣點。傷病狀態改變時賠率不會跟著變，要重抓才會更新。熱門隊伍和熱門球員是共用名單，知道密碼的人都能改，按「同步給所有人」後生效，不扣點。抽水率、抽水模式和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
 </main><div id="sync" class="bar" role="status" hidden><span id="synct"></span><button class="go" id="syncgo">同步給所有人</button><button id="syncno">放棄變更</button></div><div id="tip" role="tooltip" hidden></div><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
@@ -420,7 +420,8 @@ $('pickbox').open=get('pickopen',true);$('pickbox').ontoggle=()=>put('pickopen',
  mode('shared');$('pickcard').hidden=true;build();if(pass)await show(pass);setInterval(()=>{if(pass&&!busy&&!$('opened').hidden)show(pass,true)},6e4)})();
 drawGames();
 // 比賽清單、譯名、傷病都在 meta.json；不用快取，才拿得到雲端最新的一份
-async function loadMeta(){const r=await fetch('meta.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);META=await r.json();
+let metaAt=0;
+async function loadMeta(){const r=await fetch('meta.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);META=await r.json();metaAt=Date.now();
  const lm=Date.parse(r.headers.get('last-modified'));META.at=lm?hhmm(new Date(lm).toISOString()):'';drawFavs();if(!busy||shared)drawGames();build();drawPf()}
 const listAt=()=>META.at&&shared?`清單時間 ${META.at}`:'';
 $('reload').onclick=async()=>{const b=$('reload'),old=new Set(games.map(g=>g.id));b.disabled=true;$('gmsg').textContent='更新中…';
@@ -428,4 +429,8 @@ $('reload').onclick=async()=>{const b=$('reload'),old=new Set(games.map(g=>g.id)
   $('gmsg').textContent=[add||gone?[add?`新增 ${add} 場`:'',gone?`移除 ${gone} 場`:''].filter(Boolean).join('、'):'場次沒有變動',listAt()].filter(Boolean).join('・')}
  catch(e){$('gmsg').textContent='更新失敗，請檢查網路後再試一次'}b.disabled=false};
 loadMeta().then(()=>$('gmsg').textContent=listAt()).catch(()=>{});
+// 每 5 分鐘自動載入場次和傷病（不扣點）。正在填表格、開著篩選選單或抓取中就先不動，下一分鐘再試；切回分頁時也會補更新
+async function autoMeta(){if(Date.now()-metaAt<3e5||busy||$('reload').disabled||!$('ql').hidden||document.activeElement?.closest?.('#tb'))return;
+ try{await loadMeta();$('gmsg').textContent=listAt()}catch(e){$('gmsg').textContent=['自動更新失敗，稍後會再試',listAt()].filter(Boolean).join('・')}}
+setInterval(autoMeta,6e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoMeta()});
 </script></body></html>
