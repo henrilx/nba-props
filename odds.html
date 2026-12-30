@@ -84,7 +84,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 </details><p class="msg" id="msg" hidden></p></section>
 
 <section class="card"><h2>設定抽水率</h2>
-<div class="bar"><label><input type="number" id="margin" aria-label="抽水率" class="num" min="0" max="40" step="0.5"> %</label><span id="mwarn" class="hot" hidden></span>
+<div class="bar"><label><input type="number" id="margin" aria-label="抽水率" class="num" min="0" max="40" step="0.5"> %</label><label>抽水模式 <select id="vm"><option value="prop">比例</option><option value="avg">平均</option></select></label><span id="mwarn" class="hot" hidden></span>
 <span id="b365" class="mute">在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少</span><button id="apply" hidden>套用中位數</button></div></section>
 
 <div class="bar" style="margin-bottom:12px">
@@ -95,7 +95,8 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
-<p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。</p>
+<p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。怎麼扣由「抽水模式」決定：</p>
+<p>・<b>比例：</b>大分真實機率 =（1 ÷ 大分賠率）÷（1 ÷ 大分賠率 + 1 ÷ 小分賠率），賠率含本金。大小兩邊的機率扣掉相同百分比。<br>・<b>平均：</b>大分真實機率 = √小分港賠 ÷（√大分港賠 + √小分港賠）。大小兩邊的賠率放大相同倍數，冷門那邊扣得比較多。<br>五五波兩種幾乎相同，越冷門差越多：比例的冷門大分基準較低，平均較高。</p>
 <p><b>全抓與僅主盤：</b>主盤是各家的主要球頭，通常有大小分；全抓會再加上其他球頭（例如得分 10、15、20 以上）。</p>
 <p><b>市場賠率：</b>滑鼠指到市場中位數或最低～最高的數字，會列出是哪幾家和各自的賠率。取消勾選「隱藏小分」可看小分的基準與市場賠率。</p>
 <p><b>推估：</b>有些球頭各家只開大分。這時用同一家有雙邊報價的球頭，反推它在大分多收多少，再套到只開大分的球頭。離主盤越遠，誤差越大。</p>
@@ -105,7 +106,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
-<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程。抽水率和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和其他人一致。請勿把密碼提供給組外的人。</p></details>
+<p class="shared">按「抓取」會請雲端抓一次並更新給所有人，約需 1 分鐘；只更新有勾的比賽和玩法，其他保留。頁面每分鐘自動檢查有沒有新資料。比賽清單取自 Polymarket 未來 36 小時的賽程。抽水率、抽水模式和 Bet365 自填的數字只存在這台裝置，不會同步給別人；開盤前請確認表格標題上的抽水率和模式和其他人一致。請勿把密碼提供給組外的人。</p></details>
 </main><div id="tip" role="tooltip" hidden></div><script>
 const $=i=>document.getElementById(i),API='https://api.the-odds-api.com/v4/sports/basketball_nba',LS='nba-ref-';
 const MK=[ // [分組, [[API 玩法, 中文, 有無多球頭], …]]
@@ -125,7 +126,11 @@ let META={teams:{},names:{},injury:null},games=get('games',[]),data={},pick=new 
 const L=p=>Math.log(p/(1-p)),E=x=>1/(1+Math.exp(-x));
 const med=a=>{const b=[...a].sort((x,y)=>x-y),n=b.length;return n?n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2:null};
 // quotes: [莊家, 是否階梯盤, 球員, 項目, 'O'|'U', 球頭（是／否類為 null）, 歐洲盤賠率]
-function compute(quotes){
+// 去水模式：prop 比例 = 大小兩邊的機率扣掉相同百分比；avg 平均 = 大小兩邊的賠率放大相同倍數（√小賠 ÷ (√大賠 + √小賠)）
+const devig={prop:(o,u)=>o/(o+u),avg:(o,u)=>E((L(o)-L(u))/2)};
+// 只開大分時：用同一家在有雙邊報價的球頭「多收多少」，套到其他球頭
+const gap={prop:(q,p)=>Math.max(1,q/p),avg:(q,p)=>Math.max(0,L(q)-L(p))},ungap={prop:(q,d)=>q/d,avg:(q,d)=>E(L(q)-d)};
+function compute(quotes,mode){
  const G={};let skipped=0;
  for(const [bk,alt,pl,st,side,pt,pr] of quotes){
   if(!(pr>1))continue;
@@ -141,7 +146,7 @@ function compute(quotes){
   const two={},over={},under={},lad={},ob={},ub={};
   for(const [bk,ns] of Object.entries(g.b))for(const [n,c] of Object.entries(ns)){
    const pair=[c.s,c.a].find(x=>x&&x.O&&x.U&&x.O+x.U>1&&x.O+x.U<1.3);
-   if(pair)(two[n]??=[]).push(E((L(pair.O)-L(pair.U))/2));
+   if(pair)(two[n]??=[]).push(devig[mode](pair.O,pair.U));
    const o=pair?.O??c.s?.O??c.a?.O;if(o){(over[n]??=[]).push(o);(ob[n]??=[]).push([bk,1/o-1])}
    const w=pair?.U??c.s?.U??c.a?.U;if(w){(under[n]??=[]).push(w);(ub[n]??=[]).push([bk,1/w-1])}
    const lo=c.a?.O??c.s?.O;if(lo)(lad[bk]??={})[n]=lo;
@@ -154,8 +159,8 @@ function compute(quotes){
    const at=x=>{let i=ns.findIndex(n=>n>=x);i=Math.min(Math.max(i<0?ns.length-1:i,1),ns.length-1);
      const a=ns[i-1],b=ns[i],la=L(ladder[a]),lb=L(ladder[b]);return la+(lb-la)*(x-a)/(b-a)};
    const near=anchors.filter(x=>x>=ns[0]-2&&x<=ns[ns.length-1]+2);if(!near.length)continue;
-   const d=Math.max(0,med(near.map(x=>at(x)-L(fair[x]))));   // 這家在大分多收的幅度
-   for(const n of ns)if(!two[n])(est[n]??=[]).push(E(L(ladder[n])-d));
+   const d=med(near.map(x=>gap[mode](E(at(x)),fair[x])));   // 這家在大分多收的幅度
+   for(const n of ns)if(!two[n])(est[n]??=[]).push(ungap[mode](ladder[n],d));
   }
   for(const n in est){fair[n]=med(est[n]);src[n]=-est[n].length}
   const fl=field[g.pl+'|'+g.st];let full=false;if(fl&&fair[0]==null){fair[0]=med(fl);src[0]=-fl.length;full=true}
@@ -232,7 +237,7 @@ $('remember').onchange=()=>{put('remember',$('remember').checked);saveKey()};$('
 /* ---------- 畫面 ---------- */
 let skipped=0;
 function build(){R=[];skipped=0;const order=Object.keys(ST);
- for(const [id,d] of Object.entries(data)){const c=compute(d.q);skipped+=c.skipped;for(const r of c.rows)R.push({...r,id,g:d.g,at:[d.t?.[r.st],d.t?.[r.st+'_alternate']].filter(Boolean).sort()[0]||d.at,zh:pname(r.pl)[0],inj:injury(r.pl,d.g.t),k:[id,r.pl,r.st,r.need].join('|'),
+ for(const [id,d] of Object.entries(data)){const c=compute(d.q,$('vm').value);skipped+=c.skipped;for(const r of c.rows)R.push({...r,id,g:d.g,at:[d.t?.[r.st],d.t?.[r.st+'_alternate']].filter(Boolean).sort()[0]||d.at,zh:pname(r.pl)[0],inj:injury(r.pl,d.g.t),k:[id,r.pl,r.st,r.need].join('|'),
    find:plain([r.pl,...pname(r.pl),d.g.home,d.g.away,...team(d.g.home),...team(d.g.away)].join(' '))})}
  R.sort((a,b)=>a.g.t.localeCompare(b.g.t)||a.id.localeCompare(b.id)||a.pl.localeCompare(b.pl)||order.indexOf(a.st)-order.indexOf(b.st)||a.need-b.need);
  const cur=$('fs').value||get('fs','');$('fs').replaceChildren(new Option('全部項目',''),...order.filter(k=>R.some(r=>r.st===k)).map(k=>new Option(ST[k],k)));$('fs').value=cur;if($('fs').selectedIndex<0)$('fs').value='';draw()}
@@ -273,7 +278,7 @@ $('hideu').checked=get('hideu',true);const hideU=()=>$('tbl').classList.toggle('
 $('hideu').onchange=()=>{put('hideu',$('hideu').checked);hideU()};
 function draw(){
  const mt=$('margin').value.trim(),ok=mt!==''&&+mt>=0&&+mt<=40,m=ok?+mt/100:NaN;   // 沒填或超出範圍時不顯示基準賠率，避免用錯數字開盤
- $('mwarn').hidden=ok;$('mwarn').textContent=mt===''?'請先輸入抽水率，才會顯示基準賠率':'抽水率要在 0 到 40 之間';document.querySelectorAll('.mv').forEach(x=>x.textContent=ok?`抽水 ${+mt}%`:'未設定');
+ $('mwarn').hidden=ok;$('mwarn').textContent=mt===''?'請先輸入抽水率，才會顯示基準賠率':'抽水率要在 0 到 40 之間';document.querySelectorAll('.mv').forEach(x=>x.textContent=ok?`抽水 ${+mt}%・${$('vm').selectedOptions[0].text}`:'未設定');
  const n2=num('n2'),n1=num('n1');
  for(const i of ['on2','on1'])put(i,$(i).checked);put('n2',n2);put('n1',n1);$('qx').hidden=!$('q').value;
  const w=words(),V=base().filter(r=>sel?(sel.pl?r.pl===sel.pl&&r.id===sel.id:r.id===sel.id):w.every(x=>r.find.includes(x))),b=document.createElement('tbody');b.id='tb';
@@ -307,6 +312,7 @@ const setPick=a=>{pick=new Set(a);put('pick',a);sync();cost()};
 for(const k of [...pick])if(k.endsWith('_alternate'))pick.add(k.slice(0,-10));sync();
 $('six').onclick=()=>setPick(SIX);$('none').onclick=()=>setPick([]);
 $('remember').checked=get('remember',true);$('key').value=get('key','');$('margin').value=get('margin',null)??'';for(const i of ['on2','on1'])$(i).checked=get(i,false);for(const i of ['n2','n1'])$(i).value=get(i,3);
+$('vm').value=get('vm','prop');if($('vm').selectedIndex<0)$('vm').value='prop';$('vm').onchange=()=>{put('vm',$('vm').value);build()};
 $('margin').oninput=()=>{const v=$('margin').value.trim();put('margin',v===''?null:+v);draw()};for(const i of ['fs','on2','on1','n2','n1'])$(i).addEventListener('input',draw);
 $('fs').addEventListener('input',()=>put('fs',$('fs').value));
 /* ---------- 共用模式：雲端抓一次、加密，盤手用共用密碼看，不需要金鑰也不花點數 ---------- */
