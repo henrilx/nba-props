@@ -102,7 +102,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <select id="fs" aria-label="項目"></select>
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="2" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
  <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="2" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><label id="startl"><input type="checkbox" id="started">顯示已開賽</label><span id="count" class="mute"></span></div>
-<section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">勾選後在篩選選單置頂並標示，也可以直接點選單裡的 ☆。<span class="self">只存在這台裝置</span><span class="shared">改完按「同步給所有人」，其他人約 1 分鐘內看到<span class="favat"></span></span></span></div><div id="pfs" class="tm"></div></section>
+<section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">已勾選的在前，再依目前「盤口日期」的盤口條數由多到少排。勾選後在篩選選單置頂並標示，也可以直接點選單裡的 ☆。<span class="self">只存在這台裝置</span><span class="shared">改完按「同步給所有人」，其他人約 1 分鐘內看到<span class="favat"></span></span></span></div><div id="pfs" class="tm"></div></section>
 <div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
@@ -275,7 +275,7 @@ function build(){R=[];skipped=0;gone=0;const order=Object.keys(ST);
   const c=compute(d.q,$('vm').value);skipped+=c.skipped;for(const r of c.rows)R.push({...r,id,g:d.g,at:[d.t?.[r.st],d.t?.[r.st+'_alternate']].filter(Boolean).sort()[0]||d.at,zh:pname(r.pl)[0],inj:hist?'':injury(r.pl,d.g.t),k:[id,r.pl,r.st,r.need].join('|'),
    find:plain([r.pl,...pname(r.pl),d.g.home,d.g.away,...team(d.g.home),...team(d.g.away)].join(' '))})}
  R.sort((a,b)=>a.g.t.localeCompare(b.g.t)||a.id.localeCompare(b.id)||a.pl.localeCompare(b.pl)||order.indexOf(a.st)-order.indexOf(b.st)||a.need-b.need);
- const cur=$('fs').value||get('fs','');$('fs').replaceChildren(new Option('全部項目',''),...order.filter(k=>R.some(r=>r.st===k)).map(k=>new Option(ST[k],k)));$('fs').value=cur;if($('fs').selectedIndex<0)$('fs').value='';draw()}
+ const cur=$('fs').value||get('fs','');$('fs').replaceChildren(new Option('全部項目',''),...order.filter(k=>R.some(r=>r.st===k)).map(k=>new Option(ST[k],k)));$('fs').value=cur;if($('fs').selectedIndex<0)$('fs').value='';draw();drawPf()}
 const take=r=>{const v=b365[r.k];return v>0&&r.p!=null?1-r.p*(1+v):null};
 const f=(v,d=2)=>v==null?'—':v.toFixed(d),pc=(v,d=1)=>v==null?'—':(v*100).toFixed(d)+'%';
 function summary(){const t=R.map(r=>[take(r),r.p]).filter(x=>x[0]!=null),m=med(t.map(x=>x[0]));$('apply').hidden=shared||!(m>0);
@@ -290,9 +290,10 @@ const base=()=>{const s=$('fs').value,n2=num('n2'),n1=num('n1');return R.filter(
 // 熱門球員：存 nkey 後的英文名
 const setFavp=(k,on)=>setFav('p',k,on);
 function pfCount(){$('pfbtn').textContent=`熱門球員（${favp.size}）`}
-function drawPf(){if($('pfbox').hidden)return;const m=new Map(Object.entries(META.names).map(([k,v])=>[k,v]));for(const r of R)if(!m.has(nkey(r.pl)))m.set(nkey(r.pl),[r.zh,'']);for(const k of favp)if(!m.has(k))m.set(k,[k,'']);
- const w=plain($('pfq').value.trim()).split(/\s+/).filter(Boolean),L=[...m].filter(([k,v])=>w.every(x=>plain(k+' '+v.join(' ')).includes(x))).sort((a,b)=>favp.has(b[0])-favp.has(a[0])||a[1][0].localeCompare(b[1][0],'zh-Hant'));
- $('pfs').replaceChildren(...L.map(([k,v])=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=favp.has(k);c.onchange=()=>setFavp(k,c.checked);l.title=k;l.append(c,v[0]);return l}));if(!L.length)$('pfs').textContent='找不到這位球員'}
+function drawPf(){if($('pfbox').hidden)return;const m=new Map(Object.entries(META.names).map(([k,v])=>[k,v]));const by=new Map(),cnt={};for(const r of R)by.set(r.pl,[(by.get(r.pl)?.[0]||0)+1,r.zh]);for(const [pl,[n,zh]] of by){const k=nkey(pl);cnt[k]=(cnt[k]||0)+n;if(!m.has(k))m.set(k,[zh,''])}   // cnt：目前盤口日期的盤口條數
+ for(const k of favp)if(!m.has(k))m.set(k,[k,'']);
+ const w=plain($('pfq').value.trim()).split(/\s+/).filter(Boolean),L=[...m].filter(([k,v])=>w.every(x=>plain(k+' '+v.join(' ')).includes(x))).sort((a,b)=>favp.has(b[0])-favp.has(a[0])||(cnt[b[0]]||0)-(cnt[a[0]]||0)||a[1][0].localeCompare(b[1][0],'zh-Hant'));
+ $('pfs').replaceChildren(...L.map(([k,v])=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=k;c.checked=favp.has(k);c.onchange=()=>setFavp(k,c.checked);l.title=k;l.append(c,v[0]);if(cnt[k]){const x=document.createElement('small');x.className='mute';x.textContent=cnt[k]+' 條';l.append(x)}return l}));if(!L.length)$('pfs').textContent='找不到這位球員'}
 const pfOpen=o=>{$('pfbox').hidden=!o;$('pfbtn').setAttribute('aria-expanded',o);drawPf()};
 $('pfbtn').onclick=()=>pfOpen($('pfbox').hidden);$('pfok').onclick=()=>pfOpen(false);$('pfq').oninput=drawPf;
 $('pfnone').onclick=()=>{for(const k of[...favp])setFavp(k,false);drawPf()};
@@ -459,7 +460,7 @@ drawGames();
 // 比賽清單、譯名、傷病都在 meta.json；不用快取，才拿得到雲端最新的一份
 let metaAt=0;
 async function loadMeta(){const r=await fetch('meta.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error(r.status);META=await r.json();metaAt=Date.now();
- const lm=Date.parse(r.headers.get('last-modified'));META.at=lm?hhmm(new Date(lm).toISOString()):'';drawFavs();if(!busy||shared)drawGames();build();drawPf()}
+ const lm=Date.parse(r.headers.get('last-modified'));META.at=lm?hhmm(new Date(lm).toISOString()):'';drawFavs();if(!busy||shared)drawGames();build()}
 const listAt=()=>META.at&&shared?`清單時間 ${META.at}`:'';
 $('reload').onclick=async()=>{const b=$('reload'),old=new Set(games.map(g=>g.id));b.disabled=true;$('gmsg').textContent='更新中…';
  try{await loadMeta();const add=games.filter(g=>!old.has(g.id)).length,gone=[...old].filter(x=>!games.some(g=>g.id===x)).length;
