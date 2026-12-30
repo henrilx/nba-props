@@ -64,6 +64,7 @@ body.is-wait .self,body.is-wait .shared,body.is-shared .self,body.is-self .share
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:8px 12px;font-size:13px;max-width:calc(100vw - 16px)}
 #tip b{display:block;margin-bottom:4px;color:var(--mute);font-size:12px}#tip div{display:flex;justify-content:space-between;gap:22px;font-variant-numeric:tabular-nums}
 .histbar{background:var(--fav);border-color:var(--favline)}#histm{margin-top:6px}.hist .wrap{border:2px solid var(--favline)}.off{margin-left:6px;padding:0 6px;border:1px solid currentColor;border-radius:9px;font-size:11.5px;color:var(--mute)}
+body:not(.hasres) .res{display:none}.res{white-space:nowrap}.res b.o{color:var(--red)}.res small{display:block;color:var(--mute);font-size:11.5px}#resm{margin-top:6px}
 #sync{position:fixed;z-index:8;left:50%;bottom:16px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--favline);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:10px 14px}
 .empty{padding:36px;text-align:center;color:var(--mute)}
 details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
@@ -94,7 +95,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <div class="bar"><label><input type="number" id="margin" aria-label="抽水率" class="num" min="0" max="40" step="0.5"> %</label><label>抽水模式 <select id="vm"><option value="prop">比例</option><option value="avg">平均</option></select></label><span id="mwarn" class="hot" hidden></span>
 <span id="b365" class="mute">在表格填入 Bet365 的大分港賠，這裡會算出他們抽多少</span><button id="apply" hidden>套用中位數</button></div></section>
 
-<div class="card histbar" id="histbar" role="status" hidden><div class="bar"><b id="histt"></b><label id="fvl">抓取時間 <select id="fv"></select></label><span id="oldpw" hidden><label>當時的共用密碼 <input type="password" id="oldp" autocomplete="off"></label> <button id="oldgo">開啟</button></span><button id="histx">回到目前盤口</button></div><div id="histm"></div></div>
+<div class="card histbar" id="histbar" role="status" hidden><div class="bar"><b id="histt"></b><label id="fvl">抓取時間 <select id="fv"></select></label><span id="oldpw" hidden><label>當時的共用密碼 <input type="password" id="oldp" autocomplete="off"></label> <button id="oldgo">開啟</button></span><button id="resgo">抓取賽果</button><button id="histx">回到目前盤口</button></div><div id="histm"></div><div id="resm"></div></div>
 <div class="bar" style="margin-bottom:12px">
  <label class="shared">盤口日期 <select id="fd"><option value="">目前盤口</option></select></label>
  <span class="combo"><input type="text" id="q" placeholder="全部球隊與球員" aria-label="篩選球隊或球員" role="combobox" aria-expanded="false" aria-controls="ql" autocomplete="off" spellcheck="false"><button id="qx" aria-label="清除篩選" hidden>✕</button><div id="ql" role="listbox" hidden></div></span>
@@ -103,7 +104,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
  <span class="opt"><label><input type="checkbox" id="on2">只看</label><input type="number" id="n2" class="num s" min="1" max="20" step="1" value="2" aria-label="雙邊報價最少家數"><label for="on2">家以上雙邊報價</label></span>
  <span class="opt"><label><input type="checkbox" id="on1">只看</label><input type="number" id="n1" class="num s" min="1" max="20" step="1" value="2" aria-label="有開選項的最少家數"><label for="on1">家以上選項</label></span><label><input type="checkbox" id="hideu">隱藏小分</label><label id="startl"><input type="checkbox" id="started">顯示已開賽</label><span id="count" class="mute"></span></div>
 <section class="card" id="pfbox" hidden><div class="bar"><b>熱門球員</b><input type="text" id="pfq" placeholder="搜尋球員" aria-label="搜尋球員" autocomplete="off" spellcheck="false"><button id="pfnone">清除熱門球員</button><button id="pfok">完成</button><span class="mute">已勾選的在前，再依目前「盤口日期」的盤口條數由多到少排。勾選後在篩選選單置頂並標示，也可以直接點選單裡的 ☆。<span class="self">只存在這台裝置</span><span class="shared">改完按「同步給所有人」，其他人約 1 分鐘內看到<span class="favat"></span></span></span></div><div id="pfs" class="tm"></div></section>
-<div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
+<div class="wrap"><table id="tbl"><thead><tr><th>場次</th><th>球員</th><th>項目</th><th class="n">≥</th><th class="n">基準大<br><span class="mv"></span></th><th class="n u">基準小<br><span class="mv"></span></th><th class="n">真實機率<br>（大）</th><th class="res">賽果</th><th>依據</th><th class="n">抓取<br>時間</th><th class="n">市場大分<br>中位數</th><th class="n">市場大分<br>最低～最高</th><th class="n u">市場小分<br>中位數</th><th class="n u">市場小分<br>最低～最高</th><th class="n">Bet365<br>大（自填）</th><th class="n">Bet365<br>抽水率</th></tr></thead><tbody id="tb"></tbody></table><div class="empty" id="empty">還沒有資料</div></div>
 
 <details><summary>計算方式與限制</summary>
 <p><b>真實機率：</b>同一家對同一球頭同時開大小時，扣掉該家的抽水得出機率，再取各家中位數。怎麼扣由「抽水模式」決定：</p>
@@ -116,6 +117,7 @@ details{margin-top:14px;color:var(--mute)}summary{cursor:pointer}
 <p><b>基準賠率：</b>大 =（1 − 抽水率）÷ 真實機率 − 1；小 =（1 − 抽水率）÷（1 − 真實機率）− 1。算出低於 0.01 顯示「不開」。算出來若高於抓到的市場最高賠率，會直接改用市場最高賠率，並以小字註明原本的數字；這時實際抽水會高於設定值。</p>
 <p><b>Bet365 抽水率：</b>1 − 真實機率 ×（1 + 大分港賠）。負數代表 Bet365 的賠率比市場真實機率還好，先檢查盤口是否剛變動或球員狀態有變。</p>
 <p class="shared"><b>歷史盤口：</b>每次抓取的各家原始賠率都會加密存檔，重抓不會蓋掉前一次。用「盤口日期」選比賽日，再選抓取時間，就能看到當時抓到的賠率。抽水率、抽水模式、自填的 Bet365 賠率和當時的傷病狀態沒有存檔，也不會記錄是誰抓的；開盤核對仍請保留截圖。</p>
+<p class="shared"><b>賽果（測試評估用）：</b>在歷史盤口按「抓取賽果」，會讀取 Polymarket 已結算的六種常用玩法，加密存檔，不扣點。它只有每個球頭開大或開小，沒有實際數字，所以「實際 20～24」是用已結算的球頭推出來的範圍；範圍跨過球頭時顯示「未知」。Polymarket 對沒出賽的球員也判小，全部開小的球員會標「可能沒出賽」。不可用來結帳或派彩。</p>
 <p><b>已開賽：</b>開賽後會自動從表格隱藏，勾選「顯示已開賽」可以看到還留在共用資料裡的比賽，賠率是賽前抓到的。</p>
 <p><b>傷病標記：</b>來自 NBA 官方報告。美國莊家遇到球員未上場多半退款，請以各家規則為準。</p>
 <p class="self">金鑰、抽水設定、抓到的賠率都只存在這台電腦的瀏覽器，不會上傳到這個網站。共用電腦請取消「記在這台電腦的瀏覽器」。</p>
@@ -341,6 +343,7 @@ function draw(){
   const base=(v,hi,cls)=>{const top=hi==null?null:floor2(hi),cap=v!=null&&top!=null&&+v.toFixed(2)>top,h=td(t,no?'—':v==null||(cap&&top<0.01)?'不開':f(cap?top:v),'n odds'+cls);
    if(cap){h.classList.add('hot');h.title='依抽水率算出 '+f(v)+'，高於市場最高，已改為市場最高賠率';const x=document.createElement('small');x.textContent=`市場最高（原 ${f(v)}）`;h.append(x)}};
   base(o,r.hi,'');base(u,r.uhi,' u');td(t,pc(r.p),'n');
+  const s=td(t,'','res'),q=outcome(r);if(!q)s.textContent='—';else{const x=document.createElement('b'),y=document.createElement('small');x.className=q.v==='大'?'o':'';x.textContent=q.v;y.textContent=q.n;s.append(x,y);if(q.t)s.title=q.t}
   td(t,r.src>=n2?`${r.src} 家雙邊`:r.src>0?`${r.src} 家雙邊，參考性低`:r.src<0?(r.full?`${-r.src} 家全名單換算`:`推估（${-r.src} 家大分）`):'只有大分，無法去水','q '+(r.src>=n2?'ok':r.src>0?'low':''));
   td(t,when(r.at).slice(-5),'n q');// 滑鼠指到市場賠率時列出各家報價
   const market=(md,lo,hi,list,name,cls)=>{const put=(text)=>{const e=td(t,'','n'+cls);if(!list.length){e.textContent='—';return}const x=document.createElement('span');x.className='src';x.textContent=text;x.src={name,list};e.append(x)};
@@ -349,7 +352,7 @@ function draw(){
   const c=td(t,'','n'),i=document.createElement('input');i.inputMode='decimal';i.disabled=!!hist;i.value=b365[r.k]??'';i.setAttribute('aria-label',`${r.zh} ${ST[r.st]} ${r.need} Bet365 大分港賠`);c.append(i);const z=td(t,pc(take(r)),'n');
   i.onchange=()=>{const v=parseFloat(i.value);if(v>0)b365[r.k]=v;else delete b365[r.k];put('b365',b365);z.textContent=pc(take(r));summary()}}
  $('tb').replaceWith(b);$('empty').hidden=V.length>0;$('empty').textContent=R.length?'沒有符合條件的盤口':hist?(hist.locked?'請先輸入當時的共用密碼':hist.busy?'讀取中…':'這個時間還沒有賠率'):gone?'抓到的比賽都已開賽。可以勾選「顯示已開賽」，或用「盤口日期」查看':shared&&nodata?'還沒有共用賠率':shared&&!$('lock').hidden?'請先輸入共用密碼':'還沒有資料';
- $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(gone?`・${gone} 場已開賽未顯示`:'')+(hist?'':META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary()}
+ $('count').textContent=R.length?`顯示 ${V.length} / ${R.length} 條`+(skipped?`・略過 ${skipped} 筆整數球頭`:'')+(gone?`・${gone} 場已開賽未顯示`:'')+(hist?'':META.injury?`・傷病報告 ${META.injury.time}`:'・沒有傷病資料'):'';summary();if(!busy)drawRes()}
 /* ---------- 啟動 ---------- */
 for(const [name,list] of MK){const g=document.createElement('div'),h=document.createElement('span'),m=document.createElement('div');g.className='grp';h.textContent=name;m.className='mk';
  for(const [k,zh,alt] of list){const d=document.createElement('div'),n=document.createElement('label');n.textContent=zh;d.append(n);
@@ -423,26 +426,43 @@ $('syncgo').onclick=async()=>{if(busy||!pend())return;busy=true;$('fetch').disab
  busy=false;syncmsg=x.text;drawSync();cost();setTimeout(()=>{if(syncmsg===x.text){syncmsg='';drawSync()}},x.ok?5000:12000)};
 $('syncno').onclick=()=>{favd={t:{},p:{}};syncmsg='';calcFav();drawFavs();drawGames();drawPf()};
 /* ---------- 歷史盤口：odds-history 分支，每個比賽日一個加密檔，內有每次抓取的各家原始賠率 ---------- */
-let days=new Map(),cache={},oldpws=[];                 // days：日期 → [{name,sha}]
+let days=new Map(),resf=new Map(),cache={},oldpws=[];  // days：日期 → [{name,sha}]；resf：日期 → 賽果檔
 const dayName=d=>{const [y,m,n]=d.split('-'),w='日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()];return `${y===String(new Date().getFullYear())?'':y+'/'}${m}/${n}（${w}）`};
 const pub=(path,o={})=>info.token?gh(path,o):fetch(GH+path,{cache:'no-store',...o});
 async function listDays(){let L;try{const r=await pub('/contents/?ref=odds-history');if(!r.ok)return;L=await r.json()}catch(e){return}const m=new Map();
- for(const x of L){const k=/^(\d{4}-\d{2}-\d{2})(-\d+)?\.enc$/.exec(x.name);if(k)m.set(k[1],[...(m.get(k[1])||[]),{name:x.name,sha:x.sha}])}
+ resf=new Map();for(const x of L){const q=/^(\d{4}-\d{2}-\d{2})\.result\.enc$/.exec(x.name);if(q)resf.set(q[1],x);const k=/^(\d{4}-\d{2}-\d{2})(-\d+)?\.enc$/.exec(x.name);if(k)m.set(k[1],[...(m.get(k[1])||[]),{name:x.name,sha:x.sha}])}
  days=m;const s=$('fd'),v=hist?.day||'';s.replaceChildren(new Option('目前盤口',''),...[...m.keys()].sort().reverse().map(d=>new Option(dayName(d),d)));s.value=v;if(s.selectedIndex<0)s.value=''}
-async function openDay(day){const h=hist={day,games:{},T:'',busy:true,locked:false};choose(null);build();drawHist();let err='';
+// 讀歷史檔並解密，密碼都不對時回傳 null
+async function readHist(x){if(!cache[x.sha]){const r=await pub('/contents/'+x.name+'?ref=odds-history',{headers:{Accept:'application/vnd.github.raw+json'}});if(!r.ok)throw Error('讀取失敗（'+r.status+'）');
+  const b=new Uint8Array(await r.arrayBuffer()),salt=b.slice(0,16);for(const p of [pass,...oldpws])try{cache[x.sha]=await open1(b,await derive(p,salt));break}catch(e){if(!/密碼/.test(e.message))throw e}}return cache[x.sha]||null}
+async function openDay(day,T=''){const h=hist={day,games:{},T:'',busy:true,locked:false};choose(null);build();drawHist();let err='';
  for(const x of days.get(day)||[]){try{
-   if(!cache[x.sha]){const r=await pub('/contents/'+x.name+'?ref=odds-history',{headers:{Accept:'application/vnd.github.raw+json'}});if(!r.ok)throw Error('讀取失敗（'+r.status+'）');
-    const b=new Uint8Array(await r.arrayBuffer()),salt=b.slice(0,16);for(const p of [pass,...oldpws])try{cache[x.sha]=await open1(b,await derive(p,salt));break}catch(e){if(!/密碼/.test(e.message))throw e}}
-   if(!cache[x.sha]){h.locked=true;continue}
+   if(!await readHist(x)){h.locked=true;continue}
    for(const [id,g] of Object.entries(cache[x.sha].games)){const o=h.games[id]||(h.games[id]={g:g.g,s:[]});o.g=g.g;for(const s of g.s)if(!o.s.some(y=>y.at===s.at))o.s.push(s)}
   }catch(e){err=/fetch/i.test(e.message)?'連不到 GitHub，請檢查網路或公司防火牆':e.message}}
+ if(resf.has(day))try{const x=await readHist(resf.get(day));if(x)h.res=resIndex(x);else h.locked=true}catch(e){err=err||e.message}
  if(hist!==h)return;h.busy=false;h.err=err;
  const v=new Map();for(const g of Object.values(h.games))for(const s of g.s){const k=s.at.slice(0,16);if(!v.has(k)||v.get(k)<s.at)v.set(k,s.at)}      // 同一分鐘算同一次抓取
- h.v=[...v.values()].sort().reverse();h.T=h.v[0]||'';$('fv').replaceChildren(...h.v.map((t,i)=>new Option(when(t)+(i?'':'（最後一次）'),t)));drawHist();build()}
+ h.v=[...v.values()].sort().reverse();h.T=h.v.includes(T)?T:h.v[0]||'';$('fv').replaceChildren(...h.v.map((t,i)=>new Option(when(t)+(i?'':'（最後一次）'),t)));$('fv').value=h.T;drawHist();build()}
+/* 賽果（測試評估用）：Polymarket 只有各球頭的大小，沒有實際數字，所以用已結算的球頭推出上下限 */
+const COMBO={points_rebounds_assists:['points','rebounds','assists'],points_rebounds:['points','rebounds'],points_assists:['points','assists'],rebounds_assists:['rebounds','assists'],blocks_steals:['blocks','steals'],steals_blocks:['steals','blocks']};
+const pairOf=(a,b)=>[team(a)[0],team(b)[0]].sort().join('|');
+function resIndex(x){const by=new Map();for(const [a,h,pl,st,n,v] of x.r){const k=pairOf(a,h)+'|'+nkey(pl),p=by.get(k)||{any:false,st:{}};by.set(k,p);const s=p.st[st]||={lo:0,hi:Infinity,ex:{}};s.ex[n]=v;if(v){p.any=true;s.lo=Math.max(s.lo,n)}else s.hi=Math.min(s.hi,n-1)}return {at:x.at,by}}
+function outcome(r){const p=hist?.res?.by.get(pairOf(r.g.away,r.g.home)+'|'+nkey(r.pl));if(!p||!r.need)return null;const L=(COMBO[r.st]||[r.st]).map(x=>p.st[x]);
+ if(!p.any)return {v:'未達',n:'可能沒出賽',t:'這位球員已結算的盤口全部開小。Polymarket 對沒出賽的球員也判小，請人工確認是否有上場'};
+ if(L.some(x=>!x)||L.some(x=>x.lo>x.hi))return null;const lo=L.reduce((a,x)=>a+x.lo,0),hi=L.reduce((a,x)=>a+x.hi,0),n=lo===hi?`實際 ${lo}`:hi===Infinity?`實際 ≥${lo}`:lo?`實際 ${lo}～${hi}`:`實際 ≤${hi}`;
+ return {v:r.need<=lo?'大':r.need>hi?'小':'未知',n,ex:L.length===1&&r.need in L[0].ex}}
+// 當天小結只算 Polymarket 剛好有開同一個球頭的盤口：用上下限推出來的盤口會偏向離實際數字遠的，放進來比例會失真
+function drawRes(){const x=hist?.res;document.body.classList.toggle('hasres',!!x);$('resgo').textContent=x?'更新賽果':'抓取賽果';$('resgo').hidden=!hist||hist.busy;$('resgo').disabled=busy||!info.token;
+ if(!x){$('resm').textContent=hist&&!hist.busy?'還沒有賽果。比賽結束後按「抓取賽果」，不扣點。':'';return}
+ let n=0,w=0,p=0,no=0;const who=new Set();for(const r of R){const q=outcome(r);if(!q)continue;if(q.v==='未達'){who.add(r.pl);continue}if(!q.ex||r.p==null){no++;continue}n++;p+=r.p;w+=q.v==='大'}
+ $('resm').textContent=`賽果來自 Polymarket，僅供測試評估，更新於 ${when(x.at)}。`+(n?`同球頭可比對 ${n} 條：實際開大 ${pc(w/n)}，基準預估 ${pc(p/n)}。`:'沒有同球頭可以比對的盤口。')+(who.size?`另有 ${who.size} 位球員可能沒出賽，未計入。`:'')}
+$('resgo').onclick=async()=>{const h=hist;if(busy||!h)return;busy=true;$('fetch').disabled=true;const tick=t=>{if(hist===h)$('resm').textContent=t};$('resgo').disabled=true;tick('送出中…');
+ const x=await cloud({res:h.day},'抓取賽果',tick);busy=false;cost();if(x.ok)await listDays();if(hist!==h)return;if(x.ok)await openDay(h.day,h.T);else{drawRes();$('resm').textContent=x.text}};
 // 某個時間點看得到的賠率：每種玩法取那個時間以前最後一次抓到的
 function histData(){const out={};for(const [id,x] of Object.entries(hist.games)){const last={},t={};let at='';for(const s of [...x.s].sort((a,b)=>a.at<b.at?-1:1)){if(s.at>hist.T)break;for(const m of s.m){last[m]=s;t[m]=s.at}at=s.at}
   if(at)out[id]={g:x.g,at,t,q:Object.entries(last).flatMap(([m,s])=>s.q.filter(q=>q[3]+(q[1]?'_alternate':'')===m))}}return out}
-function drawHist(){document.body.classList.toggle('hist',!!hist);$('histbar').hidden=!hist;$('startl').hidden=!!hist;$('fd').value=hist?.day||'';if(!hist)return;
+function drawHist(){document.body.classList.toggle('hist',!!hist);if(!busy)drawRes();$('histbar').hidden=!hist;$('startl').hidden=!!hist;$('fd').value=hist?.day||'';if(!hist)return;
  $('histt').textContent='歷史盤口 '+dayName(hist.day);$('fvl').hidden=!hist.v?.length;$('oldpw').hidden=!hist.locked;
  $('histm').textContent=hist.busy?'讀取中…':(hist.err?hist.err+'。':'')+(hist.locked?'有資料是用舊的共用密碼加密的，請輸入當時的密碼。':'')+'只供查核，不可用來開盤。市場賠率是當時抓到的原始資料；基準賠率是用現在設定的抽水率重新計算，不一定等於當時畫面上的數字。'}
 function closeHist(){hist=null;choose(null);drawHist();build()}

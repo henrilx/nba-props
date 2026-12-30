@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -123,6 +124,66 @@ def update_fav(box, blob, password):
         raise Stop("熱門球員最多 500 位，沒有更新")
     box["fav"] = {**new, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     return f"熱門名單已同步給所有人（{len(new['t'])} 隊、{len(new['p'])} 位球員）"
+
+
+def result_request(text):
+    """網頁送來的 {"rid": 編號, "res": 比賽日（台灣）}；不是這種要求時回傳 None"""
+    try:
+        q = json.loads(text)
+        if not isinstance(q, dict) or "res" not in q:
+            return None
+        return str(q.get("rid", ""))[:40], str(q["res"])
+    except ValueError:
+        return None
+
+
+def fetch_results(day, folder, password):
+    """測試評估用：抓 Polymarket 已結算的球員盤口當賽果，加密存成 日期.result.enc，不花 The Odds API 點數。
+    每筆是 [客隊, 主隊, 球員, 項目, 至少幾, 1 大／0 小]。Polymarket 對沒出賽的球員一律判小。"""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise Stop("日期格式不對，請重新整理網頁再試")
+    try:
+        start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=P.TPE)
+    except ValueError:
+        raise Stop("日期格式不對，請重新整理網頁再試")
+    if start > datetime.now(timezone.utc):
+        raise Stop("這天的比賽還沒開始，沒有賽果")
+    end, out, iso = start + timedelta(days=1), {}, lambda t: t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for stat in P.STATS:
+        cursor = None
+        for _ in range(60):
+            q = {"sports_market_types": stat, "closed": "true", "limit": P.PAGE, "end_date_min": iso(start - timedelta(hours=1)),
+                 "end_date_max": iso(end + timedelta(hours=1))}
+            if cursor:
+                q["after_cursor"] = cursor
+            try:
+                d = P.http_json(f"{P.GAMMA}/markets/keyset?{urllib.parse.urlencode(q)}")
+            except (OSError, ValueError):
+                raise Stop("連不到 Polymarket，請稍後再試")
+            for m in d.get("markets") or []:
+                ev = (P.as_list(m.get("events")) or [{}])[0]
+                t, line = P.parse_time(m.get("gameStartTime")), P.num(m.get("line"))
+                teams = P.split_title(ev.get("title") or "")
+                names = [str(x).lower() for x in P.as_list(m.get("outcomes"))]
+                prices = [P.num(x) for x in P.as_list(m.get("outcomePrices"))]
+                if (not (ev.get("slug") or m.get("slug") or "").startswith("nba-") or t is None or not start <= t < end
+                        or line is None or len(teams) != 2 or len(prices) != 2 or m.get("closed") is not True):
+                    continue
+                i = next((names.index(n) for n in ("yes", "over") if n in names), None)
+                if i is None or sorted(prices, key=lambda x: x or 0) != [0, 1]:       # 退回或還沒有結論的不算
+                    continue
+                pl = (m.get("question") or "").rsplit(":", 1)[0].strip()
+                out[teams[0][0], teams[1][0], pl, stat, int(line // 1) + 1] = int(prices[i])
+            cursor = d.get("next_cursor")
+            if not cursor:
+                break
+        else:
+            raise Stop("Polymarket 的資料太多，沒有抓完，請稍後再試")
+    if not out:
+        raise Stop("Polymarket 還沒有這天的賽果，請等比賽結束後再試")
+    with open(os.path.join(folder, day + ".result.enc"), "wb") as f:
+        f.write(encrypt({"v": 1, "src": "Polymarket", "at": iso(datetime.now(timezone.utc)), "r": [[*k, v] for k, v in out.items()]}, password))
+    return f"已更新 {len({k[:2] for k in out})} 場的賽果，不扣點"
 
 
 def when(t):
@@ -280,10 +341,15 @@ def main():
     box = {k: old.get(k, d) for k, d in (("data", {}), ("usage", {}), ("left", None), ("result", None), ("fav", {}))}
     text, problem = os.environ.get("ODDS_REQUEST", "").strip(), None
     if text:
-        rid, q = "", None
+        rid, q, res = "", None, None
         try:
-            q = fav_request(text)
-            if q:
+            q, res = fav_request(text), result_request(text)
+            if res:
+                rid = res[0]
+                if not HIST:
+                    raise Stop("沒有歷史檔資料夾")
+                msg = fetch_results(res[1], HIST, password)
+            elif q:
                 rid = q[0]              # 先記下編號，失敗時網頁才等得到結果
                 msg = update_fav(box, q[1], password)
             else:
@@ -293,7 +359,7 @@ def main():
             problem, msg = e, str(e)
         box["result"] = {"rid": rid, "ok": problem is None, "text": msg}
         if not problem:
-            say("✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg}，本月剩 {box['left']} 點")
+            say(f"✅ {msg}" if res else "✅ 熱門名單已更新，沒有扣點" if q else f"✅ {msg}，本月剩 {box['left']} 點")
     else:
         say("沒有收到抓取要求，只更新設定，沒有扣點")
     if HIST:
